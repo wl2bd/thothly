@@ -154,26 +154,27 @@ export function BookContents({
 export function ChapterSections({
   chapter,
   className,
+  title = true,
+  onPick = jumpTo,
 }: {
   chapter?: Chapter;
   className?: string;
+  // False where the list already sits under a heading of its own (the sheet).
+  title?: boolean;
+  // The sheet closes first, then jumps (MobileBookBar).
+  onPick?: (heading: HTMLElement | null) => void;
 }) {
-  const sections = useMemo(() => (chapter ? outline(parseBlocks(chapter.body)) : []), [chapter]);
-  if (sections.length < 3) return null;
+  const sections = useChapterSections(chapter);
+  if (!sections.length) return null;
   return (
     <nav aria-label="Sections" className={cn("flex flex-col gap-2", className)}>
-      <h3 className="eyebrow">Sections</h3>
+      {title && <h3 className="eyebrow">Sections</h3>}
       <ol className="-mx-2 flex flex-col">
         {sections.map((s) => (
           <li key={s.index}>
             <button
               type="button"
-              onClick={() => {
-                const heading = document.getElementById(sectionId(s.index));
-                heading?.scrollIntoView({ block: "start" });
-                // Reading, and the next Tab, carry on from the section itself.
-                heading?.focus({ preventScroll: true });
-              }}
+              onClick={() => onPick(document.getElementById(sectionId(s.index)))}
               className="text-muted-foreground hover:bg-muted/50 hover:text-foreground focus-visible:ring-ring flex w-full rounded-md px-2 py-1.5 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:outline-none"
             >
               <span className="line-clamp-2 min-w-0">{s.text}</span>
@@ -186,6 +187,19 @@ export function ChapterSections({
 }
 
 const sectionId = (index: number) => `section-${index}`;
+
+function useChapterSections(chapter?: Chapter) {
+  return useMemo(() => {
+    const sections = chapter ? outline(parseBlocks(chapter.body)) : [];
+    return sections.length < 3 ? [] : sections;
+  }, [chapter]);
+}
+
+function jumpTo(heading: HTMLElement | null) {
+  heading?.scrollIntoView({ block: "start" });
+  // Reading, and the next Tab, carry on from the section itself.
+  heading?.focus({ preventScroll: true });
+}
 
 // On a phone the compilation pane sits under the whole reader, so its contents
 // and its way out are a chapter's length (tens of thousands of pixels, in a
@@ -204,13 +218,16 @@ export function MobileBookBar({
   action?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  // The section picked in the sheet: the sheet hands focus to it as it closes.
+  const picked = useRef<HTMLElement | null>(null);
   const many = chapters.length > 1;
-  if (!many && !action) return null;
+  const sections = useChapterSections(chapters[at]).length > 0;
+  if (!many && !sections && !action) return null;
   return (
     // Bleeds to the column's edges (its padding is p-6 / sm:p-8), and its blur
     // matches the app header's.
     <div className="bg-card/95 supports-[backdrop-filter]:bg-card/80 sticky top-header z-10 -mx-6 -mt-6 flex items-center justify-between gap-3 border-b px-6 py-2 backdrop-blur sm:-mx-8 sm:-mt-8 sm:px-8 lg:hidden">
-      {many ? (
+      {many || sections ? (
         <Sheet open={open} onOpenChange={setOpen}>
           <SheetTrigger
             render={
@@ -218,22 +235,42 @@ export function MobileBookBar({
             }
           >
             <ListIcon />
-            Contents
-            <span className="text-muted-foreground tabular-nums">
-              {Math.min(at, chapters.length - 1) + 1} of {chapters.length}
-            </span>
+            {many ? "Contents" : "Sections"}
+            {many && (
+              <span className="text-muted-foreground tabular-nums">
+                {Math.min(at, chapters.length - 1) + 1} of {chapters.length}
+              </span>
+            )}
           </SheetTrigger>
-          <SheetContent side="bottom" className="max-h-[80svh] gap-0">
+          <SheetContent
+            side="bottom"
+            className="max-h-[80svh] gap-0"
+            finalFocus={() => {
+              const heading = picked.current;
+              picked.current = null;
+              if (!heading) return true;
+              jumpTo(heading);
+              return heading;
+            }}
+          >
             <SheetHeader className="px-6 pt-5 pb-3">
-              <SheetTitle className="eyebrow">Contents</SheetTitle>
+              <SheetTitle className="eyebrow">{many ? "Contents" : "Sections"}</SheetTitle>
             </SheetHeader>
-            <div className="overflow-y-auto px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+            <div className="flex flex-col gap-6 overflow-y-auto px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
               <BookContents
                 chapters={chapters}
                 at={at}
                 title={false}
                 onGo={(i) => {
                   onGo(i);
+                  setOpen(false);
+                }}
+              />
+              <ChapterSections
+                chapter={chapters[at]}
+                title={many}
+                onPick={(heading) => {
+                  picked.current = heading;
                   setOpen(false);
                 }}
               />
