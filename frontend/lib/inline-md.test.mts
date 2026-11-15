@@ -99,3 +99,16 @@ test("a footnote call is a note reference, not a link", () => {
     { t: "link", text: "x", href: "https://a" },
   ]);
 });
+
+test("link text may hold brackets: a citation left as [30], a pronunciation", () => {
+  assert.deepEqual(tokenizeInline("museum.[[30]](https://w.test/Lib#cite_note-30) Next"), [
+    { t: "text", text: "museum." },
+    { t: "link", text: "[30]", href: "https://w.test/Lib#cite_note-30" },
+    { t: "text", text: " Next" },
+  ]);
+  assert.deepEqual(tokenizeInline('Latin: [[ˈmaːrkʊs]](https://w.test/Help:IPA "Help:IPA"); 26'), [
+    { t: "text", text: "Latin: " },
+    { t: "link", text: "[ˈmaːrkʊs]", href: "https://w.test/Help:IPA" },
+    { t: "text", text: "; 26" },
+  ]);
+});

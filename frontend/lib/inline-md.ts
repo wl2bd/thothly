@@ -22,8 +22,10 @@ export type InlineToken =
 // inside both dollars and no digit after the closing one, so "$10 and $20"
 // stays prices. Its TeX is verbatim: "\;" and "*" are not Markdown there.
 // A footnote call, "[^c1fn1]", comes first: it has no "(url)" to be a link.
+// A link's text may hold one level of brackets, as Pandoc reads it: a
+// Wikipedia citation kept as "[30]", or a pronunciation "[ˈmaːrkʊs]".
 const INLINE =
-  /\[\^([^\]\s]+)\]|\*\*([^*]+)\*\*|\*(?=\S)([^*]*?\S)\*|\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)|`([^`]+)`|\\([!-\/:-@[-`{-~])|<sup>(.*?)<\/sup>|<sub>(.*?)<\/sub>|\$\$([\s\S]+?)\$\$|\$(?=\S)([^$\n]*?\S)\$(?!\d)/g;
+  /\[\^([^\]\s]+)\]|\*\*([^*]+)\*\*|\*(?=\S)([^*]*?\S)\*|\[((?:[^[\]]|\[[^[\]]*\])+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)|`([^`]+)`|\\([!-\/:-@[-`{-~])|<sup>(.*?)<\/sup>|<sub>(.*?)<\/sub>|\$\$([\s\S]+?)\$\$|\$(?=\S)([^$\n]*?\S)\$(?!\d)/g;
 
 export function tokenizeInline(text: string): InlineToken[] {
   const tokens: InlineToken[] = [];
