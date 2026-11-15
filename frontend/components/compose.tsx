@@ -813,7 +813,7 @@ function ComposeWorkspace({
               // "web"+"didn't" from JSX collapsing the space between nodes.
               return (
                 <Notice variant="warning">
-                  {`${subject} didn't respond. Showing the other results.`}
+                  {`${subject} didn't respond. ${results.length > 0 ? "Showing the other results." : "Try again in a moment."}`}
                 </Notice>
               );
             })()}
