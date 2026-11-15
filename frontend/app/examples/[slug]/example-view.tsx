@@ -6,8 +6,9 @@ import Link from "next/link";
 import { AppHeader } from "@/components/app-header";
 import { BackLink } from "@/components/back-link";
 import { BookActions, CopyMarkdownButton } from "@/components/book-actions";
-import { BookContents, BookReader, ChapterSections, MobileBookBar } from "@/components/book";
+import { BookContents, BookFind, BookReader, ChapterSections, MobileBookBar } from "@/components/book";
 import { countWords, splitBook } from "@/lib/book-md";
+import { findActive } from "@/lib/find";
 import { CompilationPane, WorkPane, Workspace } from "@/components/compilation-pane";
 import { buttonVariants } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -21,6 +22,8 @@ export function ExampleView({ slug }: { slug: ExampleSlug }) {
   const epubUrl = `/examples/${slug}.epub`;
   const [md, setMd] = useState<string | null>(null);
   const [at, setAt] = useState(0);
+  const [find, setFind] = useState("");
+  const [findJump, setFindJump] = useState(0);
   const [view, setView] = useState<"markdown" | "formatted">("markdown");
   const asBook = example.view === "book" || view === "formatted";
   useEffect(() => {
@@ -48,7 +51,7 @@ export function ExampleView({ slug }: { slug: ExampleSlug }) {
             </Tabs>
           )}
           {asBook ? (
-            <BookReader chapters={chapters} at={at} onGo={setAt} />
+            <BookReader chapters={chapters} at={at} onGo={setAt} find={find} findJump={findJump} />
           ) : (
             md && (
               <pre className="text-foreground min-w-0 font-mono text-xs leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">
@@ -92,8 +95,25 @@ export function ExampleView({ slug }: { slug: ExampleSlug }) {
         >
           {asBook ? (
             <>
-              <BookContents chapters={chapters} at={at} onGo={setAt} className="max-lg:hidden" />
-              <ChapterSections chapter={chapters[at]} className="max-lg:hidden" />
+              {md && (
+                <BookFind
+                  chapters={chapters}
+                  at={at}
+                  query={find}
+                  onQuery={setFind}
+                  onPick={(i) => {
+                    setAt(i);
+                    setFindJump((n) => n + 1);
+                  }}
+                  className="max-lg:hidden"
+                />
+              )}
+              {!findActive(find) && (
+                <>
+                  <BookContents chapters={chapters} at={at} onGo={setAt} className="max-lg:hidden" />
+                  <ChapterSections chapter={chapters[at]} className="max-lg:hidden" />
+                </>
+              )}
             </>
           ) : (
             <p className="text-muted-foreground text-sm">

@@ -1,19 +1,21 @@
 "use client";
 
 import { Kbd, KeyLabel } from "@/components/ui/kbd";
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, memo, useContext, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Popover } from "@base-ui/react/popover";
 import katex from "katex";
-import { ExternalLink, ListIcon } from "lucide-react";
+import { ExternalLink, ListIcon, SearchIcon } from "lucide-react";
 import "katex/dist/katex.min.css";
 
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { tokenizeInline, type InlineToken } from "@/lib/inline-md";
 import { countWords, type Chapter } from "@/lib/book-md";
 import { outline, parseBlocks, type Block } from "@/lib/md-blocks";
+import { chapterTexts, findActive, findInTexts, matchRanges } from "@/lib/find";
 import { domainOf, kindOfUrl } from "@/lib/kinds";
-import { cn } from "@/lib/utils";
+import { cn, plural } from "@/lib/utils";
 
 // A compiled book, read in the app: its contents, one chapter at a time, and
 // the small Markdown renderer behind both. Shared by a finished compilation and
@@ -28,12 +30,22 @@ export function BookReader({
   chapters,
   at,
   onGo,
+  find = "",
+  findJump = 0,
 }: {
   chapters: Chapter[];
   at: number;
   onGo: (i: number) => void;
+  // What BookFind looks for, marked in the chapter; each new `findJump` (a
+  // result picked) also brings its first match into view.
+  find?: string;
+  findJump?: number;
 }) {
   const topRef = useRef<HTMLDivElement>(null);
+  // The chapter's text only, not its title or source link: what BookFind
+  // counted is what gets marked.
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const marked = useDeferredValue(find);
   // Every chapter change (the contents in the side pane, or Previous/Next)
   // brings the reader back to the chapter's top. Not on arrival.
   const first = useRef(true);
@@ -44,8 +56,41 @@ export function BookReader({
     }
     topRef.current?.scrollIntoView({ block: "start" });
   }, [at]);
-  if (!chapters.length) return null;
-  const chapter = chapters[Math.min(at, chapters.length - 1)];
+  const chapter = chapters.length ? chapters[Math.min(at, chapters.length - 1)] : undefined;
+  // After the scroll to the chapter's top above, so a picked result wins.
+  const jumped = useRef(findJump);
+  useEffect(() => {
+    const ranges = bodyRef.current ? findRanges(bodyRef.current, marked) : [];
+    const highlights = typeof CSS !== "undefined" ? CSS.highlights : undefined;
+    if (highlights) {
+      if (ranges.length) highlights.set("find", new Highlight(...ranges));
+      else highlights.delete("find");
+    }
+    if (findJump === jumped.current) return;
+    // Spent even when nothing on the page matched (a word split by bold), so
+    // it can't fire later on a chapter turn.
+    jumped.current = findJump;
+    const target = ranges[0]?.startContainer.parentElement;
+    const body = bodyRef.current;
+    if (!target || !body) return;
+    // The chapter's lazy figures load after this and push the match down: keep
+    // it centred while they arrive, until the reader scrolls on their own.
+    const center = () => target.scrollIntoView({ block: "center" });
+    center();
+    const settle = new ResizeObserver(center);
+    // The wrapper is display: contents, with no box of its own to observe.
+    settle.observe(body.parentElement ?? body);
+    const stop = () => {
+      settle.disconnect();
+      clearTimeout(timer);
+      for (const e of USER_SCROLL) window.removeEventListener(e, stop, true);
+    };
+    const timer = setTimeout(stop, 2000);
+    for (const e of USER_SCROLL) window.addEventListener(e, stop, { capture: true, passive: true });
+    return stop;
+  }, [chapter, marked, findJump]);
+  useEffect(() => () => void (typeof CSS !== "undefined" && CSS.highlights?.delete("find")), []);
+  if (!chapter) return null;
   // Bottom room (pb-16) so Previous / Next never sit on the window's edge
   // once scrolled to the end: a scroll box drops its own bottom padding.
   return (
@@ -69,7 +114,9 @@ export function BookReader({
               <ExternalLink className="size-3" />
             </a>
           )}
-          <MarkdownPreview md={chapter.body} reading />
+          <div ref={bodyRef} className="contents">
+            <MarkdownPreview md={chapter.body} reading />
+          </div>
         </article>
         {chapters.length > 1 && (
           <div className="flex justify-between gap-2">
@@ -143,6 +190,104 @@ export function BookContents({
         ))}
       </ol>
     </nav>
+  );
+}
+
+const USER_SCROLL = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
+
+// Ranges over the matches in the rendered chapter, text node by text node: a
+// match split by markup (half in bold) is left unmarked, which find tolerates.
+function findRanges(root: HTMLElement, query: string): Range[] {
+  if (!query.trim()) return [];
+  const ranges: Range[] = [];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    for (const [start, end] of matchRanges(node.textContent ?? "", query)) {
+      const range = document.createRange();
+      range.setStart(node, start);
+      range.setEnd(node, end);
+      ranges.push(range);
+    }
+  }
+  return ranges;
+}
+
+// "Find in book", in the side pane: the reader shows one chapter at a time,
+// so the browser's own find never sees the others. While it holds a query its
+// results take the place of the contents; picking one opens that chapter at
+// its first match.
+export function BookFind({
+  chapters,
+  at,
+  query,
+  onQuery,
+  onPick,
+  className,
+}: {
+  chapters: Chapter[];
+  at: number;
+  query: string;
+  onQuery: (q: string) => void;
+  onPick: (i: number) => void;
+  className?: string;
+}) {
+  const texts = useMemo(() => chapterTexts(chapters), [chapters]);
+  const deferred = useDeferredValue(query);
+  const hits = useMemo(() => findInTexts(texts, deferred), [texts, deferred]);
+  const total = hits.reduce((n, h) => n + h.count, 0);
+  const searching = findActive(deferred);
+  return (
+    <div className={cn("flex flex-col gap-3", className)}>
+      <div className="relative">
+        <SearchIcon
+          aria-hidden
+          className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
+        />
+        <Input
+          type="search"
+          value={query}
+          onChange={(e) => onQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && query) {
+              e.stopPropagation();
+              onQuery("");
+            }
+          }}
+          placeholder="Find in book"
+          aria-label="Find in book"
+          className="pl-9"
+        />
+      </div>
+      {searching && (
+        <nav aria-label="Find results" className="flex flex-col gap-2">
+          <p role="status" className="text-muted-foreground text-xs">
+            {total
+              ? `${total} ${total === 1 ? "match" : "matches"} in ${plural(hits.length, "chapter")}`
+              : "No matches."}
+          </p>
+          <ol className="-mx-2 flex flex-col">
+            {hits.map((h) => (
+              <li key={h.chapter}>
+                <button
+                  type="button"
+                  onClick={() => onPick(h.chapter)}
+                  aria-current={h.chapter === at ? "true" : undefined}
+                  className="hover:bg-muted/50 focus-visible:ring-ring flex w-full flex-col gap-0.5 rounded-md px-2 py-1.5 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:outline-none"
+                >
+                  <span className="flex items-baseline gap-3">
+                    <span className={cn("line-clamp-1 min-w-0 flex-1", h.chapter === at && "font-medium")}>
+                      {chapters[h.chapter].title}
+                    </span>
+                    <span className="text-muted-foreground shrink-0 text-xs tabular-nums">{h.count}</span>
+                  </span>
+                  <span className="text-muted-foreground line-clamp-2 text-xs">{h.snippet}</span>
+                </button>
+              </li>
+            ))}
+          </ol>
+        </nav>
+      )}
+    </div>
   );
 }
 
@@ -291,7 +436,15 @@ export function MobileBookBar({
 // as prices the way Pandoc does, which a stock Markdown library would not.
 // `reading`: the chapter in the reader, set for long reading (ink, 16px, open
 // leading). Without it, a compact muted excerpt (the review preview).
-export function MarkdownPreview({ md, reading = false }: { md: string; reading?: boolean }) {
+// Memoised: a whole chapter is tens of thousands of words, and the reader
+// around it re-renders on every key typed in Find in book.
+export const MarkdownPreview = memo(function MarkdownPreview({
+  md,
+  reading = false,
+}: {
+  md: string;
+  reading?: boolean;
+}) {
   const all = parseBlocks(md);
   const notes = collectNotes(md, all);
   const flow = all.filter((b) => b.t !== "note");
@@ -329,7 +482,7 @@ export function MarkdownPreview({ md, reading = false }: { md: string; reading?:
     </div>
     </Notes.Provider>
   );
-}
+});
 
 // A chapter's footnotes by label, numbered in the order the text calls them.
 type Note = { n: number; blocks: Block[] };

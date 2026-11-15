@@ -181,3 +181,29 @@ function plainText(text: string): string {
       .join("");
   return flat(tokenizeInline(text)).trim();
 }
+
+// The words a reader sees in these blocks, markup and link targets left out,
+// one block per line: what "find in book" searches.
+export function blockText(blocks: Block[]): string {
+  return blocks
+    .map((b): string => {
+      switch (b.t) {
+        case "heading":
+        case "paragraph":
+          return plainText(b.text);
+        case "code":
+          return b.text;
+        case "quote":
+        case "note":
+          return blockText(b.blocks);
+        case "list":
+          return b.items.map((it) => [plainText(it.text), blockText(it.blocks)].join("\n")).join("\n");
+        case "table":
+          return [b.head, ...b.rows].map((row) => row.map(plainText).join("\n")).join("\n");
+        case "figure":
+          return plainText(b.caption);
+      }
+    })
+    .filter(Boolean)
+    .join("\n");
+}

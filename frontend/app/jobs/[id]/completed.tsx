@@ -11,8 +11,9 @@ import { Logomark } from "@/components/brand";
 import { CompilationPane, WorkPane } from "@/components/compilation-pane";
 import { clearDraft } from "@/lib/workspace-draft";
 import { cn, plural } from "@/lib/utils";
-import { BookContents, BookReader, ChapterSections, MobileBookBar } from "@/components/book";
+import { BookContents, BookFind, BookReader, ChapterSections, MobileBookBar } from "@/components/book";
 import { countWords, splitBook } from "@/lib/book-md";
+import { findActive } from "@/lib/find";
 import { getDownloadUrl, type DiscoveredItem, type JobResponse } from "@/lib/api";
 import { isLeftOutState, itemTitle, TOKENS_PER_WORD } from "@/lib/review";
 import { StatusMessage } from "./shared";
@@ -51,6 +52,8 @@ export function CompletedView({ jobId, job }: { jobId: string; job: JobResponse 
   const epubBytes = job.epub_bytes ?? null;
   const chapters = useMemo(() => (md ? splitBook(md) : []), [md]);
   const [at, setAt] = useState(0);
+  const [find, setFind] = useState("");
+  const [findJump, setFindJump] = useState(0);
   const words = md ? countWords(md) : null;
   const tokens = words != null ? Math.round(words * TOKENS_PER_WORD) : null;
 
@@ -125,7 +128,7 @@ export function CompletedView({ jobId, job }: { jobId: string; job: JobResponse 
           />
         )}
         {md ? (
-          <BookReader chapters={chapters} at={at} onGo={setAt} />
+          <BookReader chapters={chapters} at={at} onGo={setAt} find={find} findJump={findJump} />
         ) : (
           <StatusMessage label="Opening the compilation…" />
         )}
@@ -175,8 +178,25 @@ export function CompletedView({ jobId, job }: { jobId: string; job: JobResponse 
           </div>
         }
       >
-        <BookContents chapters={chapters} at={at} onGo={setAt} className="max-lg:hidden" />
-        <ChapterSections chapter={chapters[at]} className="max-lg:hidden" />
+        {md && (
+          <BookFind
+            chapters={chapters}
+            at={at}
+            query={find}
+            onQuery={setFind}
+            onPick={(i) => {
+              setAt(i);
+              setFindJump((n) => n + 1);
+            }}
+            className="max-lg:hidden"
+          />
+        )}
+        {!findActive(find) && (
+          <>
+            <BookContents chapters={chapters} at={at} onGo={setAt} className="max-lg:hidden" />
+            <ChapterSections chapter={chapters[at]} className="max-lg:hidden" />
+          </>
+        )}
 
         <LeftOutNotice
           items={job.discovered_items}

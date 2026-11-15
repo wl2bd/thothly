@@ -239,6 +239,18 @@
   .dark ::selection {
     background-color: color-mix(in oklab, var(--primary) 30%, transparent);
   }
+  /* Find in book (components/book.tsx): the matches, marked like a selection.
+     Only where its field shows (lg, beside the reader), so a window narrowed
+     mid-search keeps no marks it can't clear. */
+  @media (width >= 64rem) {
+    ::highlight(find) {
+      background-color: color-mix(in oklab, var(--primary) 35%, transparent);
+      color: var(--foreground);
+    }
+    .dark ::highlight(find) {
+      background-color: color-mix(in oklab, var(--primary) 30%, transparent);
+    }
+  }
   /* Anchor jumps (the hero scroll cue → "how it works") glide rather than cut.
      Off under reduced motion. */
   @media (prefers-reduced-motion: no-preference) {
