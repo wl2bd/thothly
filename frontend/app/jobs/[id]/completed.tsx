@@ -54,6 +54,10 @@ export function CompletedView({ jobId, job }: { jobId: string; job: JobResponse 
   const [at, setAt] = useState(0);
   const [find, setFind] = useState("");
   const [findJump, setFindJump] = useState(0);
+  const pickFound = (i: number) => {
+    setAt(i);
+    setFindJump((n) => n + 1);
+  };
   const words = md ? countWords(md) : null;
   const tokens = words != null ? Math.round(words * TOKENS_PER_WORD) : null;
 
@@ -125,6 +129,7 @@ export function CompletedView({ jobId, job }: { jobId: string; job: JobResponse 
             at={at}
             onGo={setAt}
             action={newCompilation}
+            find={{ query: find, onQuery: setFind, onPick: pickFound }}
           />
         )}
         {md ? (
@@ -184,10 +189,7 @@ export function CompletedView({ jobId, job }: { jobId: string; job: JobResponse 
             at={at}
             query={find}
             onQuery={setFind}
-            onPick={(i) => {
-              setAt(i);
-              setFindJump((n) => n + 1);
-            }}
+            onPick={pickFound}
             className="max-lg:hidden"
           />
         )}

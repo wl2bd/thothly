@@ -356,15 +356,21 @@ export function MobileBookBar({
   at,
   onGo,
   action,
+  find,
 }: {
   chapters: Chapter[];
   at: number;
   onGo: (i: number) => void;
   action?: ReactNode;
+  // Find in book, as beside the reader on a wide screen; a book of one
+  // chapter has the browser's own find.
+  find?: { query: string; onQuery: (q: string) => void; onPick: (i: number) => void };
 }) {
   const [open, setOpen] = useState(false);
-  // The section picked in the sheet: the sheet hands focus to it as it closes.
+  // What was picked in the sheet, acted on as it closes: a section takes the
+  // focus, a found chapter opens at its match once the page can scroll again.
   const picked = useRef<HTMLElement | null>(null);
+  const foundAt = useRef<number | null>(null);
   const many = chapters.length > 1;
   const sections = useChapterSections(chapters[at]).length > 0;
   if (!many && !sections && !action) return null;
@@ -392,7 +398,10 @@ export function MobileBookBar({
             className="max-h-[80svh] gap-0"
             finalFocus={() => {
               const heading = picked.current;
+              const found = foundAt.current;
               picked.current = null;
+              foundAt.current = null;
+              if (found !== null) find?.onPick(found);
               if (!heading) return true;
               jumpTo(heading);
               return heading;
@@ -402,23 +411,39 @@ export function MobileBookBar({
               <SheetTitle className="eyebrow">{many ? "Contents" : "Sections"}</SheetTitle>
             </SheetHeader>
             <div className="flex flex-col gap-6 overflow-y-auto px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-              <BookContents
-                chapters={chapters}
-                at={at}
-                title={false}
-                onGo={(i) => {
-                  onGo(i);
-                  setOpen(false);
-                }}
-              />
-              <ChapterSections
-                chapter={chapters[at]}
-                title={many}
-                onPick={(heading) => {
-                  picked.current = heading;
-                  setOpen(false);
-                }}
-              />
+              {find && many && (
+                <BookFind
+                  chapters={chapters}
+                  at={at}
+                  query={find.query}
+                  onQuery={find.onQuery}
+                  onPick={(i) => {
+                    foundAt.current = i;
+                    setOpen(false);
+                  }}
+                />
+              )}
+              {!(find && many && findActive(find.query)) && (
+                <>
+                  <BookContents
+                    chapters={chapters}
+                    at={at}
+                    title={false}
+                    onGo={(i) => {
+                      onGo(i);
+                      setOpen(false);
+                    }}
+                  />
+                  <ChapterSections
+                    chapter={chapters[at]}
+                    title={many}
+                    onPick={(heading) => {
+                      picked.current = heading;
+                      setOpen(false);
+                    }}
+                  />
+                </>
+              )}
             </div>
           </SheetContent>
         </Sheet>

@@ -24,6 +24,10 @@ export function ExampleView({ slug }: { slug: ExampleSlug }) {
   const [at, setAt] = useState(0);
   const [find, setFind] = useState("");
   const [findJump, setFindJump] = useState(0);
+  const pickFound = (i: number) => {
+    setAt(i);
+    setFindJump((n) => n + 1);
+  };
   const [view, setView] = useState<"markdown" | "formatted">("markdown");
   const asBook = example.view === "book" || view === "formatted";
   useEffect(() => {
@@ -40,7 +44,14 @@ export function ExampleView({ slug }: { slug: ExampleSlug }) {
       <AppHeader />
       <Workspace>
         <WorkPane label="Example">
-          {asBook && <MobileBookBar chapters={chapters} at={at} onGo={setAt} />}
+          {asBook && (
+            <MobileBookBar
+              chapters={chapters}
+              at={at}
+              onGo={setAt}
+              find={{ query: find, onQuery: setFind, onPick: pickFound }}
+            />
+          )}
           <BackLink href="/">Home</BackLink>
           {example.view === "markdown" && (
             <Tabs value={view} onValueChange={(v) => setView(v as "markdown" | "formatted")}>
@@ -101,10 +112,7 @@ export function ExampleView({ slug }: { slug: ExampleSlug }) {
                   at={at}
                   query={find}
                   onQuery={setFind}
-                  onPick={(i) => {
-                    setAt(i);
-                    setFindJump((n) => n + 1);
-                  }}
+                  onPick={pickFound}
                   className="max-lg:hidden"
                 />
               )}
