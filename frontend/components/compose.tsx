@@ -233,6 +233,9 @@ function ComposeWorkspace({
     };
 
     const timer = setTimeout(async () => {
+      // A failure belongs to the search that hit it: a new search (the demo's
+      // backend awake again) or a cleared field takes its message away.
+      setError(null);
       if (isReset) {
         // Clearing the bar folds the card back to its pristine state through the
         // same flow-card transition as every other phase change.
