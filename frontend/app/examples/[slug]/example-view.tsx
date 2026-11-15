@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { notFound, useParams } from "next/navigation";
 
 import { AppHeader } from "@/components/app-header";
 import { BackLink } from "@/components/back-link";
@@ -15,10 +14,8 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EXAMPLES, type ExampleSlug } from "@/lib/examples";
 import { cn } from "@/lib/utils";
 
-export default function ExamplePage() {
-  const { slug } = useParams<{ slug: string }>();
-  if (!Object.hasOwn(EXAMPLES, slug)) notFound();
-  const example: { title: string; view: "book" | "markdown" } = EXAMPLES[slug as ExampleSlug];
+export function ExampleView({ slug }: { slug: ExampleSlug }) {
+  const example: { title: string; view: "book" | "markdown" } = EXAMPLES[slug];
 
   const mdUrl = `/examples/${slug}.md`;
   const epubUrl = `/examples/${slug}.epub`;
