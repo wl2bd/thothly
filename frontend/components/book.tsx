@@ -45,7 +45,9 @@ export function BookReader({
   // The chapter's text only, not its title or source link: what BookFind
   // counted is what gets marked.
   const bodyRef = useRef<HTMLDivElement>(null);
-  const marked = useDeferredValue(find);
+  // Deferred while typing; cleared at once (WebKit took a second to let go).
+  const deferredFind = useDeferredValue(find);
+  const marked = find.trim() ? deferredFind : "";
   // Every chapter change (the contents in the side pane, or Previous/Next)
   // brings the reader back to the chapter's top. Not on arrival.
   const first = useRef(true);
