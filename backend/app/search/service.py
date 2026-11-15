@@ -7,7 +7,6 @@ from collections import Counter
 from collections.abc import AsyncIterator
 
 from app.core import gateway
-from app.core.config import settings
 from app.core.posthog import capture
 from app.search.base import Provider
 from app.search.exa_provider import EXA, ExaProvider
