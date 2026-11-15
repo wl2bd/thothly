@@ -856,6 +856,7 @@ function ComposeWorkspace({
               onBlocked={() => setBlockedTick((t) => t + 1)}
               onPointerPick={() => (pickedByPointer.current = true)}
               onEngage={() => (resultsFrozen.current = true)}
+              failed={error !== null && error !== SOURCES_FULL}
             />
           )}
 
@@ -1053,6 +1054,10 @@ interface SearchResultsProps {
   onPointerPick: () => void;
   // The user reached for the list: its order must stop changing.
   onEngage: () => void;
+  // The search itself failed (the server didn't answer): the alert above says
+  // so, and "no results" would send the visitor to the wrong fix. One source
+  // failing is different: the others' empty answer is still true.
+  failed: boolean;
 }
 
 function SearchResults({
@@ -1067,6 +1072,7 @@ function SearchResults({
   onBlocked,
   onPointerPick,
   onEngage,
+  failed,
 }: SearchResultsProps) {
   // The list scrolls inside the card between the filter row and the sources
   // footer, so it fades on both edges that hide content — the same softening as
@@ -1082,6 +1088,7 @@ function SearchResults({
   // query is echoed back and the next move is spelled out, including the
   // paste-a-link path that always works.
   if (!pendingFirst && results.length === 0) {
+    if (failed) return null;
     return (
       <div className="text-muted-foreground flex flex-col items-center gap-3 px-6 py-10 text-center">
         <SearchXIcon
