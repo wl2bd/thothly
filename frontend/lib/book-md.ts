@@ -43,7 +43,9 @@ export function splitBook(md: string): Chapter[] {
     if (!fenced) chapter?.body.push(line);
     else if (chapter && !chapter.source) {
       // The attribution's first link is the source; author and date follow.
-      const link = /\]\((https?:\/\/[^)\s]+)\)/.exec(line);
+      // Its URL is written as-is, so a Wikipedia title's "(…)" stays in it:
+      // balanced parentheses belong to the URL, as Pandoc reads them too.
+      const link = /\]\((https?:\/\/(?:[^()\s]|\([^()\s]*\))+)\)/.exec(line);
       if (link) chapter.source = link[1];
     }
   }

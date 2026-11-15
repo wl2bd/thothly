@@ -47,3 +47,15 @@ test("a chapter carries the link to its original, read from its attribution", ()
     { title: "A post", body: "Text.", source: "https://quillnotes.example/p/a" },
   ]);
 });
+
+test("an original whose URL holds parentheses keeps them, closing one included", () => {
+  const url = "https://en.wikipedia.org/wiki/Transformer_(deep_learning_architecture)";
+  const md = [
+    "# Transformer (deep learning architecture)",
+    "::: {.source-attribution}",
+    `*Source: [${url}](${url})* | *Author: Wikipedia contributors*`,
+    ":::",
+    "Text.",
+  ].join("\n");
+  assert.equal(splitBook(md)[0].source, url);
+});
