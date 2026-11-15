@@ -48,6 +48,25 @@ export default function JobPage() {
       .catch(() => setLlm(NO_MODELS));
   }, []);
 
+  // The tab names the compilation, and while it compiles, how far it got: it
+  // keeps going if you leave, so a background tab is where you check on it.
+  // On the way out the page's own title comes back, unless the next route
+  // already set its own (About): Next writes the title before this cleanup runs.
+  const bookTitle = job?.book_title;
+  const progress =
+    job?.status === "processing"
+      ? `(${job.discovered_items.filter((it) => it.compile_state === "done").length}/${job.discovered_items.length}) `
+      : "";
+  useEffect(() => {
+    if (!bookTitle) return;
+    const previous = document.title;
+    const ours = `${progress}${bookTitle} - Thothly`;
+    document.title = ours;
+    return () => {
+      if (document.title === ours) document.title = previous;
+    };
+  }, [bookTitle, progress]);
+
   // The one way out of a finished or failed compilation.
   const newCompilation = (
     <Link
