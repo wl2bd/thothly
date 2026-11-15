@@ -7,8 +7,10 @@ import { Logotype } from "@/components/brand";
 import { version } from "@/package.json";
 import { ThemeToggle } from "@/components/theme-toggle";
 
+// Narrower sides below sm: at 360px, the commonest phone width, the full set
+// only fits on one line with them.
 const navLink =
-  "text-muted-foreground hover:text-foreground px-2 py-2 text-sm transition-colors";
+  "text-muted-foreground hover:text-foreground px-2 py-2 text-sm whitespace-nowrap transition-colors max-sm:px-1.5";
 
 // The one header of every page: the workspace, the model and About. Full width, because the
 // workspace under it is: the logotype sits over the search pane's edge, the
@@ -22,8 +24,10 @@ export function AppHeader() {
     <header
       style={{ viewTransitionName: "site-header" }}
       className="bg-card/95 supports-[backdrop-filter]:bg-card/80 sticky top-0 z-20 flex h-header shrink-0 items-center justify-between border-b px-6 backdrop-blur">
-      <Link href="/" className="flex items-end gap-1.5">
-        <Logotype className="h-7 w-auto" title="Thothly" />
+      {/* Below that the logotype gives way, drawn smaller in its box, rather
+          than the controls wrapping or leaving the screen. */}
+      <Link href="/" className="flex min-w-0 items-end gap-1.5">
+        <Logotype className="h-7 w-auto min-w-0" title="Thothly" />
         {/* The build's version, from package.json: bumped there, shown here. */}
         <span className="text-muted-foreground mb-0.5 text-xs tabular-nums max-sm:hidden">v{version}</span>
       </Link>
