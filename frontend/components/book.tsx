@@ -197,10 +197,17 @@ const USER_SCROLL = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
 
 // Ranges over the matches in the rendered chapter, text node by text node: a
 // match split by markup (half in bold) is left unmarked, which find tolerates.
+// Note numbers and KaTeX's hidden MathML are the page's, not the text BookFind
+// counted, so they are passed over (data-find-skip).
 function findRanges(root: HTMLElement, query: string): Range[] {
   if (!query.trim()) return [];
   const ranges: Range[] = [];
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode: (node) =>
+      node.parentElement?.closest("[data-find-skip], .katex-mathml")
+        ? NodeFilter.FILTER_REJECT
+        : NodeFilter.FILTER_ACCEPT,
+  });
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     for (const [start, end] of matchRanges(node.textContent ?? "", query)) {
       const range = document.createRange();
@@ -533,6 +540,7 @@ function NoteRef({ label }: { label: string }) {
     <Popover.Root>
       <Popover.Trigger
         aria-label={`Note ${note.n}`}
+        data-find-skip=""
         className="text-link focus-visible:ring-ring relative -my-1 rounded-sm after:absolute after:-inset-x-2 after:-inset-y-3 after:content-[''] px-px align-super text-[0.7em] leading-none tabular-nums focus-visible:ring-2 focus-visible:outline-none"
       >
         {note.n}
@@ -561,7 +569,9 @@ function NoteList({ notes }: { notes: Map<string, Note> }) {
       <ol className="text-muted-foreground flex flex-col gap-2 text-sm leading-relaxed">
         {[...notes.values()].map((note) => (
           <li key={note.n} className="flex gap-3">
-            <span className="w-6 shrink-0 text-right tabular-nums">{note.n}</span>
+            <span data-find-skip="" className="w-6 shrink-0 text-right tabular-nums">
+              {note.n}
+            </span>
             <div className="flex min-w-0 flex-col gap-2">{note.blocks.map((b, i) => renderBlock(b, i, false))}</div>
           </li>
         ))}
