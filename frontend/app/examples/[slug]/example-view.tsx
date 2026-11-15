@@ -106,7 +106,7 @@ export function ExampleView({ slug }: { slug: ExampleSlug }) {
         >
           {asBook ? (
             <>
-              {md && (
+              {md && chapters.length > 1 && (
                 <BookFind
                   chapters={chapters}
                   at={at}

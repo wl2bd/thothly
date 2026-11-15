@@ -183,7 +183,7 @@ export function CompletedView({ jobId, job }: { jobId: string; job: JobResponse 
           </div>
         }
       >
-        {md && (
+        {md && chapters.length > 1 && (
           <BookFind
             chapters={chapters}
             at={at}
