@@ -238,11 +238,16 @@ export function BookFind({
   onPick: (i: number) => void;
   className?: string;
 }) {
-  const texts = useMemo(() => chapterTexts(chapters), [chapters]);
+  // Read and folded on the first real query, not on opening the book: most
+  // readers never search, and the biggest books take a moment to prepare.
+  const texts = useMemo(() => {
+    let cache: ReturnType<typeof chapterTexts> | undefined;
+    return () => (cache ??= chapterTexts(chapters));
+  }, [chapters]);
   const deferred = useDeferredValue(query);
-  const hits = useMemo(() => findInTexts(texts, deferred), [texts, deferred]);
-  const total = hits.reduce((n, h) => n + h.count, 0);
   const searching = findActive(deferred);
+  const hits = useMemo(() => (searching ? findInTexts(texts(), deferred) : []), [texts, deferred, searching]);
+  const total = hits.reduce((n, h) => n + h.count, 0);
   return (
     <div className={cn("flex flex-col gap-3", className)}>
       <div className="relative">
