@@ -2,7 +2,7 @@
 // compiler writes: headings, paragraphs, fenced code, blockquotes, bullet and
 // numbered lists (nested by indentation), pipe tables, figures and footnotes. Inline
 // markup inside the text is left to tokenizeInline.
-import { parseFigure } from "./inline-md.ts";
+import { parseFigure, tokenizeInline, type InlineToken } from "./inline-md.ts";
 
 export type Block =
   | { t: "heading"; level: number; text: string }
@@ -141,4 +141,43 @@ export function parseBlocks(md: string): Block[] {
     blocks.push(block);
   }
   return blocks;
+}
+
+// A long chapter's main sections, for the reader to jump between: its
+// top-level headings at the highest level it uses. `index` counts every
+// top-level heading, the way the reader numbers their anchors, so an entry
+// finds its heading even with subheadings in between.
+export type Section = { index: number; text: string };
+
+export function outline(blocks: Block[]): Section[] {
+  const headings = blocks.filter((b): b is Extract<Block, { t: "heading" }> => b.t === "heading");
+  const top = Math.min(...headings.map((h) => h.level));
+  return headings.flatMap((h, index) => {
+    const text = plainText(h.text);
+    return h.level === top && text ? [{ index, text }] : [];
+  });
+}
+
+function plainText(text: string): string {
+  const flat = (tokens: InlineToken[]): string =>
+    tokens
+      .map((t) => {
+        switch (t.t) {
+          case "noteref":
+            return "";
+          case "math":
+            return t.tex;
+          case "em":
+          case "sup":
+          case "sub":
+            return flat(t.children);
+          case "strong":
+          case "link":
+            return plainText(t.text);
+          default:
+            return t.text;
+        }
+      })
+      .join("");
+  return flat(tokenizeInline(text)).trim();
 }

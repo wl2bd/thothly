@@ -6,7 +6,7 @@ import Link from "next/link";
 import { AppHeader } from "@/components/app-header";
 import { BackLink } from "@/components/back-link";
 import { BookActions, CopyMarkdownButton } from "@/components/book-actions";
-import { BookContents, BookReader, MobileBookBar } from "@/components/book";
+import { BookContents, BookReader, ChapterSections, MobileBookBar } from "@/components/book";
 import { countWords, splitBook } from "@/lib/book-md";
 import { CompilationPane, WorkPane, Workspace } from "@/components/compilation-pane";
 import { buttonVariants } from "@/components/ui/button";
@@ -91,7 +91,10 @@ export function ExampleView({ slug }: { slug: ExampleSlug }) {
           }
         >
           {asBook ? (
-            <BookContents chapters={chapters} at={at} onGo={setAt} className="max-lg:hidden" />
+            <>
+              <BookContents chapters={chapters} at={at} onGo={setAt} className="max-lg:hidden" />
+              <ChapterSections chapter={chapters[at]} className="max-lg:hidden" />
+            </>
           ) : (
             <p className="text-muted-foreground text-sm">
               The file as your AI gets it: one Markdown document, its sources listed first,

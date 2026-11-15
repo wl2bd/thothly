@@ -11,7 +11,7 @@ import { Logomark } from "@/components/brand";
 import { CompilationPane, WorkPane } from "@/components/compilation-pane";
 import { clearDraft } from "@/lib/workspace-draft";
 import { cn, plural } from "@/lib/utils";
-import { BookContents, BookReader, MobileBookBar } from "@/components/book";
+import { BookContents, BookReader, ChapterSections, MobileBookBar } from "@/components/book";
 import { countWords, splitBook } from "@/lib/book-md";
 import { getDownloadUrl, type DiscoveredItem, type JobResponse } from "@/lib/api";
 import { isLeftOutState, itemTitle, TOKENS_PER_WORD } from "@/lib/review";
@@ -176,6 +176,7 @@ export function CompletedView({ jobId, job }: { jobId: string; job: JobResponse 
         }
       >
         <BookContents chapters={chapters} at={at} onGo={setAt} className="max-lg:hidden" />
+        <ChapterSections chapter={chapters[at]} className="max-lg:hidden" />
 
         <LeftOutNotice
           items={job.discovered_items}

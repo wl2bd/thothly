@@ -1,7 +1,7 @@
 "use client";
 
 import { Kbd, KeyLabel } from "@/components/ui/kbd";
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Popover } from "@base-ui/react/popover";
 import katex from "katex";
 import { ExternalLink, ListIcon } from "lucide-react";
@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { tokenizeInline, type InlineToken } from "@/lib/inline-md";
 import { countWords, type Chapter } from "@/lib/book-md";
-import { parseBlocks, type Block } from "@/lib/md-blocks";
+import { outline, parseBlocks, type Block } from "@/lib/md-blocks";
 import { domainOf, kindOfUrl } from "@/lib/kinds";
 import { cn } from "@/lib/utils";
 
@@ -146,6 +146,47 @@ export function BookContents({
   );
 }
 
+// A long chapter's main sections in the side pane, under the contents: a
+// single Wikipedia article is a one-chapter book of ten thousand words, and
+// the contents alone list nothing to jump to. Picking one scrolls the reader
+// to its heading (MarkdownPreview gives them their ids). Left out under three
+// sections, where the chapter is short enough to scroll.
+export function ChapterSections({
+  chapter,
+  className,
+}: {
+  chapter?: Chapter;
+  className?: string;
+}) {
+  const sections = useMemo(() => (chapter ? outline(parseBlocks(chapter.body)) : []), [chapter]);
+  if (sections.length < 3) return null;
+  return (
+    <nav aria-label="Sections" className={cn("flex flex-col gap-2", className)}>
+      <h3 className="eyebrow">Sections</h3>
+      <ol className="-mx-2 flex flex-col">
+        {sections.map((s) => (
+          <li key={s.index}>
+            <button
+              type="button"
+              onClick={() => {
+                const heading = document.getElementById(sectionId(s.index));
+                heading?.scrollIntoView({ block: "start" });
+                // Reading, and the next Tab, carry on from the section itself.
+                heading?.focus({ preventScroll: true });
+              }}
+              className="text-muted-foreground hover:bg-muted/50 hover:text-foreground focus-visible:ring-ring flex w-full rounded-md px-2 py-1.5 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:outline-none"
+            >
+              <span className="line-clamp-2 min-w-0">{s.text}</span>
+            </button>
+          </li>
+        ))}
+      </ol>
+    </nav>
+  );
+}
+
+const sectionId = (index: number) => `section-${index}`;
+
 // On a phone the compilation pane sits under the whole reader, so its contents
 // and its way out are a chapter's length (tens of thousands of pixels, in a
 // big book) away. This bar stays pinned under the app header instead: the
@@ -217,6 +258,10 @@ export function MarkdownPreview({ md, reading = false }: { md: string; reading?:
   const all = parseBlocks(md);
   const notes = collectNotes(md, all);
   const flow = all.filter((b) => b.t !== "note");
+  // Each top-level heading's anchor, numbered as outline() numbers them.
+  const anchors = new Map<Block, string>(
+    reading ? flow.filter((b) => b.t === "heading").map((b, i) => [b, sectionId(i)]) : [],
+  );
   return (
     <Notes.Provider value={notes}>
     <div
@@ -240,7 +285,7 @@ export function MarkdownPreview({ md, reading = false }: { md: string; reading?:
             ))}
           </div>
         ) : (
-          renderBlock(block, i, reading)
+          renderBlock(block, i, reading, anchors.get(block))
         ),
       )}
       {reading && notes.size > 0 && <NoteList notes={notes} />}
@@ -356,11 +401,17 @@ function FigureCaption({ text }: { text: string }) {
   );
 }
 
-function renderBlock(block: Block, key: number, reading: boolean): React.ReactNode {
+function renderBlock(block: Block, key: number, reading: boolean, id?: string): React.ReactNode {
   switch (block.t) {
     case "heading":
       return (
-        <p key={key} className={cn("text-foreground font-semibold", reading ? "mt-4" : "mt-1")}>
+        // scroll-mt as the chapter top's: clear of the header and the phone bar.
+        <p
+          key={key}
+          id={id}
+          tabIndex={id ? -1 : undefined}
+          className={cn("text-foreground scroll-mt-28 font-semibold outline-none", reading ? "mt-4" : "mt-1")}
+        >
           {renderInline(block.text)}
         </p>
       );
