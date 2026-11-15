@@ -101,3 +101,27 @@ def test_doubtful_items_of_a_multi_item_source_are_set_aside(mock_judge, _enable
 def test_a_single_picked_item_is_never_judged(mock_judge, _enabled):
     phases._set_aside_doubtful(_items(1), None, None)
     mock_judge.assert_not_called()
+
+
+@patch("app.jobs.phases.set_job_sources")
+@patch("app.jobs.phases.update_job_status")
+@patch("app.jobs.phases.save_discovered_items")
+@patch("app.jobs.phases.discover_source")
+def test_a_lone_failed_source_is_named_in_the_singular(mock_discover, mock_save, mock_update, mock_set_sources):
+    mock_discover.side_effect = RuntimeError("dns")
+    phases.run_discovery("job1", [Source(url="https://nowhere.invalid/p")])
+    assert mock_update.call_args.kwargs["error"] == "That source couldn't be read. Try again."
+
+    mock_discover.side_effect = [RuntimeError("dns"), RuntimeError("dns")]
+    phases.run_discovery("job1", [Source(url="https://a.invalid/p"), Source(url="https://b.invalid/p")])
+    assert mock_update.call_args.kwargs["error"] == "Those sources couldn't be read. Try again."
+
+
+@patch("app.jobs.phases.set_job_sources")
+@patch("app.jobs.phases.update_job_status")
+@patch("app.jobs.phases.save_discovered_items")
+@patch("app.jobs.phases.discover_source")
+def test_a_lone_empty_source_is_named_in_the_singular(mock_discover, mock_save, mock_update, mock_set_sources):
+    mock_discover.return_value = ("Empty", [])
+    phases.run_discovery("job1", [Source(url="https://example.com/empty")])
+    assert mock_update.call_args.kwargs["error"] == "That source had no content to compile."

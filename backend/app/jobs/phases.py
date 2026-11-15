@@ -64,9 +64,9 @@ def run_discovery(
             if refused == len(sources):
                 error = YOUTUBE_BUSY
             elif None in errors:
-                error = "Those sources had no content to compile."
+                error = f"{_subject(sources)} had no content to compile."
             else:
-                error = "Those sources couldn't be read. Try again."
+                error = f"{_subject(sources)} couldn't be read. Try again."
             update_job_status(job_id, "failed", error=error)
             return
 
@@ -86,8 +86,13 @@ def run_discovery(
         update_job_status(
             job_id,
             "failed",
-            error="Those sources couldn't be read. Try again.",
+            error=f"{_subject(sources)} couldn't be read. Try again.",
         )
+
+
+def _subject(sources: list[Source]) -> str:
+    """A failed compilation names its sources as many as there were."""
+    return "That source" if len(sources) == 1 else "Those sources"
 
 
 # How the judge names each kind of item.
