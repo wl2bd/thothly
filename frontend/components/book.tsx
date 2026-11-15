@@ -77,7 +77,7 @@ export function BookReader({
     if (!target || !body) return;
     // The chapter's lazy figures load after this and push the match down: keep
     // it centred while they arrive, until the reader scrolls on their own.
-    const center = () => target.scrollIntoView({ block: "center" });
+    const center = () => target.scrollIntoView({ block: "center", behavior: "instant" });
     center();
     const settle = new ResizeObserver(center);
     // The wrapper is display: contents, with no box of its own to observe.
@@ -358,8 +358,11 @@ function useChapterSections(chapter?: Chapter) {
   }, [chapter]);
 }
 
+// Instant, not the page's smooth scroll: on a phone the window scrolls, and a
+// long glide passes lazy figures that load and move the heading away from
+// where it was headed (seen in WebKit).
 function jumpTo(heading: HTMLElement | null) {
-  heading?.scrollIntoView({ block: "start" });
+  heading?.scrollIntoView({ block: "start", behavior: "instant" });
   // Reading, and the next Tab, carry on from the section itself.
   heading?.focus({ preventScroll: true });
 }
