@@ -270,13 +270,17 @@ export function BookFind({
           className="pl-9"
         />
       </div>
+      {/* Mounted empty before any search, so screen readers announce the
+          count as it changes rather than missing a region born with text. */}
+      <p role="status" className={cn("text-muted-foreground text-xs", !searching && "sr-only")}>
+        {searching
+          ? total
+            ? `${total} ${total === 1 ? "match" : "matches"} in ${plural(hits.length, "chapter")}`
+            : "No matches."
+          : ""}
+      </p>
       {searching && (
         <nav aria-label="Find results" className="flex flex-col gap-2">
-          <p role="status" className="text-muted-foreground text-xs">
-            {total
-              ? `${total} ${total === 1 ? "match" : "matches"} in ${plural(hits.length, "chapter")}`
-              : "No matches."}
-          </p>
           <ol className="-mx-2 flex flex-col">
             {hits.map((h) => (
               <li key={h.chapter}>
