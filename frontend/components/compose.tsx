@@ -772,7 +772,9 @@ function ComposeWorkspace({
             </div>
           )}
 
-          {error && <Notice variant="error">{error}</Notice>}
+          {/* The limit is said only while it still holds: removing a source
+              lifts it. */}
+          {error && !(error === SOURCES_FULL && !full) && <Notice variant="error">{error}</Notice>}
 
           {/* Full: why the remaining results can't be added, at the top like
               every alert (the count in the pane says it too). */}
