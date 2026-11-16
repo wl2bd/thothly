@@ -417,3 +417,18 @@ def test_a_pasted_entry_is_that_entry_not_its_sites_feed(fetch, blog_fetch, mock
 def test_a_list_of_posts_below_the_home_still_unfolds(fetch, _feed, body):
     fetch.return_value = f"<html><head><title>Tag | Blog</title></head><body><main>{body}</main></body></html>"
     assert not discovery._reads_as_article(fetch.return_value, "https://blog.example/tags/python/")
+
+
+def test_a_wikis_recent_changes_feed_is_not_the_pages_feed():
+    # Every Wikipedia page declares the site-wide Recent changes feed; a pasted
+    # category page became a book of talk pages and deletion debates.
+    html = """<html><head>
+    <link rel="alternate" type="application/atom+xml" title="Wikipedia Atom feed"
+          href="/w/index.php?title=Special:RecentChanges&amp;feed=atom">
+    <link rel="alternate" type="application/rss+xml" title="Recent Changes"
+          href="https://wiki.example/feed.php?mode=recent">
+    <link rel="alternate" type="application/rss+xml" title="Posts" href="/feed.xml">
+    </head><body></body></html>"""
+    assert discovery._declared_feeds(html, "https://en.wikipedia.org/wiki/Category:Stoics") == [
+        "https://en.wikipedia.org/feed.xml"
+    ]

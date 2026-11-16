@@ -317,7 +317,12 @@ def _declared_feeds(html: str, page_url: str) -> list[str]:
         if any(t in (link.get("type") or "") for t in ("rss", "atom"))
         # Comment feeds are feeds too, but of the wrong thing.
         and "comment" not in link["href"].lower()
+        # So is a wiki's log of edits, which every page of the wiki declares.
+        and not _ACTIVITY_FEED.search(f"{link['href']} {link.get('title') or ''}")
     ]
+
+
+_ACTIVITY_FEED = re.compile(r"recent\s*changes|mode=recent", re.I)
 
 
 def _try_autodetect_rss(
