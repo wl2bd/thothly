@@ -19,6 +19,8 @@ from app.render.images import fetch_remote_icon, localize_images
 logger = logging.getLogger(__name__)
 
 _CSS_PATH = Path(__file__).parent / "epub.css"
+# The titles' typeface, as on the cover (OFL, 35 KB).
+_TITLE_FONT = Path(__file__).parent / "assets" / "Prociono.otf"
 
 
 class RenderError(Exception):
@@ -159,6 +161,7 @@ def _build_command(
         cmd.append(f"--epub-cover-image={cover_path}")
     if _CSS_PATH.exists():
         cmd.append(f"--css={_CSS_PATH}")
+        cmd.append(f"--epub-embed-font={_TITLE_FONT}")
     return cmd
 
 

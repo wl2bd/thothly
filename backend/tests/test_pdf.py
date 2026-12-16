@@ -14,7 +14,7 @@ from app.pipeline.models import CompiledBook, CompiledChapter
 from app.render import book as book_module
 from app.render import pdf
 from app.render.book import render_book
-from app.render.epub import Layout, RenderError, laid_out
+from app.render.epub import Layout, RenderError, laid_out, package_epub
 from tests.conftest import confirmed_job
 
 needs_pandoc = pytest.mark.skipif(shutil.which("pandoc") is None, reason="Pandoc isn't installed")
@@ -125,6 +125,19 @@ def test_a_book_ships_without_its_pdf_rather_than_not_at_all(tmp_path):
     ):
         render_book(_book(), tmp_path / "b.epub", tmp_path / "b.pdf")
     epub.assert_called_once()
+
+
+@needs_pandoc
+def test_the_epub_carries_its_title_typeface(tmp_path):
+    import zipfile
+
+    with laid_out(_book()) as layout:
+        out = package_epub(_book(), tmp_path / "b.epub", layout)
+    with zipfile.ZipFile(out) as archive:
+        names = archive.namelist()
+        css = next(archive.read(n).decode() for n in names if n.endswith(".css"))
+    assert any(n.endswith("fonts/Prociono.otf") for n in names)
+    assert "../fonts/Prociono.otf" in css
 
 
 # --- Leaving the app ---------------------------------------------------------

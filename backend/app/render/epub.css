@@ -5,30 +5,27 @@
    and theme.
    ========================================================= */
 
+/* The titles' typeface, embedded in the book: the same as on the cover. */
+@font-face {
+  font-family: "Prociono";
+  src: url("../fonts/Prociono.otf");
+  font-weight: normal;
+  font-style: normal;
+}
+
+/* Sizes are written out, and every colour has a plain value before its var():
+   Kindle and older e-readers know no custom properties and would drop the whole
+   declaration. The variables only carry the dark theme.
+
+   Text and background are always set AS A PAIR: setting one without the
+   other gives light-on-light (or dark-on-dark) when `prefers-color-scheme`
+   flips on a surface that doesn't follow. A reader with its own theme
+   overrides both. */
 :root {
-  /* Type scale (~1.25 ratio) */
-  --fs-base:   1em;
-  --fs-small:  0.85em;
-  --fs-h6:     1em;
-  --fs-h5:     1.1em;
-  --fs-h4:     1.25em;
-  --fs-h3:     1.45em;
-  --fs-h2:     1.75em;
-  --fs-h1:     2.2em;
-
-  --lh-body:   1.58;
-  --lh-tight:  1.25;
-
-  --space:     1.4em;
-
-  /* Text and background are always set AS A PAIR: setting one without the
-     other gives light-on-light (or dark-on-dark) when `prefers-color-scheme`
-     flips on a surface that doesn't follow. A reader with its own theme
-     overrides both. */
   --paper:     #faf9f5;
   --ink:       #1c1a17;
   --ink-soft:  #5a554d;
-  --rule:      #d8d2c8;
+  --rule:      #b9b1a4;
   --link:      #7a4a2b;
 }
 
@@ -37,14 +34,16 @@
     --paper:     #1a1714;
     --ink:       #e6e1d8;
     --ink-soft:  #a8a195;
-    --rule:      #3a3631;
+    --rule:      #5a544c;
     --link:      #c89b6a;
   }
 }
 
 /* Paint the whole canvas so body's side margins don't show white. */
 html {
+  color: #1c1a17;
   color: var(--ink);
+  background-color: #faf9f5;
   background-color: var(--paper);
 }
 
@@ -54,9 +53,11 @@ html {
 
 body {
   font-family: "Literata", "Source Serif Pro", Georgia, serif;
-  font-size: var(--fs-base);
-  line-height: var(--lh-body);
+  font-size: 1em;
+  line-height: 1.58;
+  color: #1c1a17;
   color: var(--ink);
+  background-color: #faf9f5;
   background-color: var(--paper);
   margin: 0 auto;
   max-width: 38em;
@@ -69,7 +70,7 @@ body {
 }
 
 p {
-  margin: 0 0 var(--space) 0;
+  margin: 0 0 1.4em 0;
   orphans: 2;
   widows: 2;
 }
@@ -80,7 +81,7 @@ blockquote p:first-child {
 }
 
 /* Optional: book-style first-line indent instead of paragraph spacing.
-p + p { text-indent: 1.4em; margin-top: calc(var(--space) * -0.6); }
+p + p { text-indent: 1.4em; margin-top: -0.84em; }
 */
 
 /* =========================================================
@@ -90,20 +91,29 @@ p + p { text-indent: 1.4em; margin-top: calc(var(--space) * -0.6); }
 h1, h2, h3, h4, h5, h6 {
   font-family: inherit;
   font-weight: 600;
-  line-height: var(--lh-tight);
+  line-height: 1.25;
+  color: #1c1a17;
   color: var(--ink);
-  margin: calc(var(--space) * 1.6) 0 calc(var(--space) * 0.6);
+  margin: 2.24em 0 0.84em;
   text-wrap: balance;
   break-after: avoid;
   page-break-after: avoid;     /* legacy engines */
 }
 
-h1 { font-size: var(--fs-h1); margin-top: 0; letter-spacing: -0.01em; }
-h2 { font-size: var(--fs-h2); letter-spacing: -0.005em; }
-h3 { font-size: var(--fs-h3); }
-h4 { font-size: var(--fs-h4); }
-h5 { font-size: var(--fs-h5); }
-h6 { font-size: var(--fs-h6); color: var(--ink-soft); font-style: italic; font-weight: 400; }
+/* The title's voice. Prociono has one weight: a bold would be faked. */
+h1, h2 {
+  font-family: "Prociono", "Literata", Georgia, serif;
+  font-weight: normal;
+  hyphens: none;
+  -webkit-hyphens: none;
+}
+/* A chapter opens below the top of its page, as in a printed book. */
+h1 { font-size: 2em; margin-top: 2.2em; margin-bottom: 0.7em; }
+h2 { font-size: 1.5em; }
+h3 { font-size: 1.25em; }
+h4 { font-size: 1.15em; }
+h5 { font-size: 1.1em; }
+h6 { font-size: 1em; color: #5a554d; color: var(--ink-soft); font-style: italic; font-weight: 400; }
 
 /* Each chapter starts on a new page... */
 h1 { break-before: page; page-break-before: always; }
@@ -119,6 +129,7 @@ h1:first-child {
    ========================================================= */
 
 a {
+  color: #7a4a2b;
   color: var(--link);
   text-decoration: underline;
   text-decoration-thickness: 0.06em;
@@ -128,6 +139,7 @@ a {
 }
 
 a:hover {
+  text-decoration-color: #7a4a2b;
   text-decoration-color: var(--link);
 }
 
@@ -136,9 +148,11 @@ a:hover {
    ========================================================= */
 
 blockquote {
-  margin: var(--space) 0;
+  margin: 1.4em 0;
   padding-left: 1.2em;
+  border-left: 0.15em solid #b9b1a4;
   border-left: 0.15em solid var(--rule);
+  color: #5a554d;
   color: var(--ink-soft);
   font-style: italic;
 }
@@ -155,6 +169,7 @@ pre {
   word-wrap: break-word;
   line-height: 1.45;
   padding: 1em;
+  border: 0.06em solid #b9b1a4;
   border: 0.06em solid var(--rule);
   border-radius: 0.3em;
   overflow-x: auto;
@@ -169,17 +184,18 @@ img {
   max-width: 100%;
   height: auto;
   display: block;
-  margin: var(--space) auto;
+  margin: 1.4em auto;
 }
 
 figure {
-  margin: var(--space) 0;
+  margin: 1.4em 0;
   break-inside: avoid;
   page-break-inside: avoid;
 }
 
 figcaption {
-  font-size: var(--fs-small);
+  font-size: 0.85em;
+  color: #5a554d;
   color: var(--ink-soft);
   text-align: center;
   margin-top: 0.5em;
@@ -188,9 +204,10 @@ figcaption {
 
 hr {
   border: none;
-  border-top: 0.06em solid var(--rule);
-  margin: calc(var(--space) * 2) auto;
-  width: 40%;
+  border-top: 0.1em solid #5a554d;
+  border-top: 0.1em solid var(--ink-soft);
+  margin: 2.8em auto;
+  width: 14%;
 }
 
 /* =========================================================
@@ -198,7 +215,7 @@ hr {
    ========================================================= */
 
 ul, ol {
-  margin: 0 0 var(--space) 0;
+  margin: 0 0 1.4em 0;
   padding-left: 1.4em;
 }
 li { margin-bottom: 0.4em; }
@@ -217,24 +234,30 @@ li { margin-bottom: 0.4em; }
 }
 .titlepage .author,
 .titlepage .date {
+  color: #5a554d;
   color: var(--ink-soft);
-  font-size: var(--fs-small);
+  font-size: 0.85em;
   margin: 0.2em 0;
 }
 
 /* Attribution line under each chapter title:
    <div class="source-attribution"> Source · Author · Date */
 .source-attribution {
-  font-size: var(--fs-small);
+  font-size: 0.85em;
+  color: #5a554d;
   color: var(--ink-soft);
   line-height: 1.5;
-  margin: -0.4em 0 var(--space) 0;
-  padding-top: 0.5em;
-  border-top: 0.06em solid var(--rule);
+  margin: 0 0 2.2em 0;
+  padding-bottom: 0.9em;
+  border-bottom: 0.06em solid #b9b1a4;
+  border-bottom: 0.06em solid var(--rule);
 }
 .source-attribution p { margin: 0; }
+/* A long address breaks instead of running off a narrow screen. */
+.source-attribution a { overflow-wrap: break-word; word-wrap: break-word; }
 .source-attribution a {
   color: inherit;
+  text-decoration-color: #b9b1a4;
   text-decoration-color: var(--rule);
 }
 
@@ -266,6 +289,7 @@ ol.toc ol.toc li {
   margin-top: 0.15em;
 }
 #toc a {
+  color: #1c1a17;
   color: var(--ink);
   text-decoration: none;
 }
@@ -273,10 +297,11 @@ ol.toc ol.toc li {
 /* Tables */
 table {
   border-collapse: collapse;
-  margin: var(--space) 0;
+  margin: 1.4em 0;
   font-size: 0.92em;
 }
 th, td {
+  border: 0.06em solid #b9b1a4;
   border: 0.06em solid var(--rule);
   padding: 0.4em 0.8em;
   text-align: left;

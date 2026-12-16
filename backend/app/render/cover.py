@@ -34,6 +34,8 @@ _W, _H = 1600, 2560
 _MARGIN = 190
 _EMBLEM_SIZE = 150
 _WORDMARK_WIDTH = 360
+# The short rule between the title and the names, the one ornament.
+_RULE_W, _RULE_H = 120, 4
 
 
 def _oklch_to_rgb(lightness: float, chroma: float, hue_deg: float) -> tuple[int, int, int]:
@@ -61,12 +63,13 @@ def _oklch_to_rgb(lightness: float, chroma: float, hue_deg: float) -> tuple[int,
     return gamma(r), gamma(g), gamma(bl)
 
 
-# The three palette anchors, read straight from frontend/app/globals.css.
+# The palette anchors. Ink, muted and the two golds are the tokens of
+# frontend/app/globals.css; the cream is the cover's own paper.
 _CREAM = _oklch_to_rgb(0.972, 0.013, 84)
-_INK = _oklch_to_rgb(0.245, 0.014, 56)
-_OCHRE = _oklch_to_rgb(0.555, 0.13, 52)
-_MUTED = _oklch_to_rgb(0.52, 0.022, 62)
-_GOLD = _oklch_to_rgb(0.78, 0.15, 75)
+_INK = _oklch_to_rgb(0.16, 0.015, 68)
+_OCHRE = _oklch_to_rgb(0.6, 0.15, 75)  # the deep gold: gold drawn on a light ground
+_MUTED = _oklch_to_rgb(0.5, 0.01, 75)
+_GOLD = _oklch_to_rgb(0.82, 0.145, 80)
 
 Tint = Literal["cream", "stone", "ink", "gold"]
 EmblemChoice = Literal["source", "thothly", "none"]
@@ -387,7 +390,7 @@ def generate_cover(
         if authors
         else []
     )
-    _AUTHOR_GAP = 60       # title → authors
+    _AUTHOR_GAP = 132      # title → authors, the rule halfway
     _AUTHOR_LINE_H = 84
 
     # Centre the whole title+authors block vertically (the emblem stays up top,
@@ -416,6 +419,11 @@ def generate_cover(
             y += _SUBTITLE_LINE_H
 
     if author_lines:
+        rule_y = y + (_AUTHOR_GAP - _RULE_H) // 2
+        draw.rectangle(
+            ((_W - _RULE_W) // 2, rule_y, (_W + _RULE_W) // 2, rule_y + _RULE_H - 1),
+            fill=palette.mark,
+        )
         y += _AUTHOR_GAP
         for line in author_lines:
             lw = draw.textlength(line, font=author_font)
