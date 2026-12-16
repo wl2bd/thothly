@@ -228,7 +228,7 @@ pnpm install
 BACKEND_URL=http://127.0.0.1:8000 pnpm dev
 ```
 
-The EPUB and PDF steps shell out to **Pandoc** (3.1.2 or later for the PDF), so
+The EPUB and PDF steps shell out to **Pandoc** (3.1.11 or later for the PDF), so
 install it locally if you compile outside Docker. The PDF is typeset by
 **Typst**, which `uv sync` installs; when it can't be made, the compilation ships
 without it. Arabic, Chinese, Japanese and Korean text use the fonts of your system.

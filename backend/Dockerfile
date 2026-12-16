@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 
-# The Debian release is pinned: its Pandoc must have the Typst writer (3.1.2+).
+# The Debian release is pinned: its Pandoc writes Typst the way edition.typ expects (3.1.11).
 FROM python:3.12-slim-trixie
 
 COPY --from=ghcr.io/astral-sh/uv:0.11 /uv /uvx /usr/local/bin/
