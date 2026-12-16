@@ -3,7 +3,7 @@
 The audio twin of `pipeline/llm.py`: point `STT_BASE_URL`/`STT_MODEL` (+ an
 optional `STT_API_KEY`) at any OpenAI-compatible `audio/transcriptions`
 endpoint — Mistral's Voxtral (`voxtral-mini-latest`), a local vLLM or
-whisper.cpp server (no key), or OpenAI. When unconfigured, `stt_available()`
+whisper.cpp server (no key), OpenRouter, or OpenAI. When unconfigured, `stt_available()`
 is False and podcast episodes are skipped, exactly like a YouTube video that
 has no subtitles.
 
@@ -22,6 +22,7 @@ import json
 import logging
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -88,6 +89,45 @@ def stt_available(endpoint: Endpoint | None = None) -> bool:
     return stt_endpoint(endpoint) is not None
 
 
+# An upload past 25 MB is refused by OpenAI and OpenRouter (a 413).
+_MAX_UPLOAD_BYTES = 24 * 1000 * 1000
+# OpenRouter gives the model behind it 60 s to answer, so a chunk must be short
+# enough for a slow one. https://openrouter.ai/docs/guides/overview/multimodal/stt
+_OPENROUTER_MAX_MINUTES = 10
+
+
+def _host(ep: Endpoint) -> str:
+    return (urlsplit(ep.base_url).hostname or "").lower()
+
+
+def _is_openrouter(ep: Endpoint) -> bool:
+    return _host(ep) == "openrouter.ai"
+
+
+def request_limits(ep: Endpoint) -> tuple[int, int | None]:
+    """(minutes, bytes) one request to this endpoint may carry; None = no cap."""
+    minutes = settings.stt_max_chunk_minutes
+    if _is_openrouter(ep):
+        return min(minutes, _OPENROUTER_MAX_MINUTES), _MAX_UPLOAD_BYTES
+    if _host(ep) == "api.openai.com":
+        return minutes, _MAX_UPLOAD_BYTES
+    return minutes, None
+
+
+def _param_sets(ep: Endpoint) -> list[dict]:
+    """What to ask for, richest first. A 4xx on one (a provider or model that
+    doesn't know `diarize` or timestamps) drops to the next."""
+    timestamps: dict = {"timestamp_granularities": ["segment"]}
+    diarize: dict = {"extra_body": {"diarize": True}}
+    if _is_openrouter(ep):
+        # Without verbose_json it ignores the timestamps and refuses `diarize`.
+        # Models differ: some have both, some timestamps only, some neither.
+        timestamps["response_format"] = "verbose_json"
+        rich = [{**timestamps, **diarize}] if settings.stt_diarize else []
+        return [*rich, timestamps, {}]
+    return [{**timestamps, **diarize}, {}] if settings.stt_diarize else [{}]
+
+
 def transcribe_file(
     path: Path,
     *,
@@ -105,18 +145,8 @@ def transcribe_file(
     if ep is None:
         raise TranscribeError("Speech-to-text is not configured")
 
-    # Param sets from richest to plainest. A 4xx on the rich set (a provider
-    # that doesn't know `diarize`/timestamps) drops to the next; transient
-    # errors retry in place.
-    param_sets: list[dict] = []
-    if settings.stt_diarize:
-        param_sets.append(
-            {"timestamp_granularities": ["segment"], "extra_body": {"diarize": True}}
-        )
-    param_sets.append({})
-
     last_exc: Exception | None = None
-    for params in param_sets:
+    for params in _param_sets(ep):
         try:
             data = _request_with_retries(path, ep, params)
         except _UnsupportedParams as exc:
@@ -160,8 +190,17 @@ def _is_bad_request(exc: Exception) -> bool:
 
 def _parse_response(data: dict) -> STTResult:
     text = (data.get("text") or "").strip()
-    if "words" in data:
-        return STTResult(text=text, segments=_segments_from_words(data["words"] or []))
+    words = data.get("words") or []
+    if words and "word" in words[0]:  # OpenRouter's shape, beside its segments
+        words = [
+            {**w, "text": f"{(w.get('word') or '').strip()} ", "speaker_id": _speaker(w)} for w in words
+        ]
+        # Its words are only worth regrouping when they alone say who speaks.
+        labelled = any(_speaker(seg) for seg in data.get("segments") or [])
+        if data.get("segments") and (labelled or not any(w["speaker_id"] for w in words)):
+            words = []
+    if words or ("words" in data and not data.get("segments")):
+        return STTResult(text=text, segments=_segments_from_words(words))
     segments: list[STTSegment] = []
     for seg in data.get("segments") or []:
         start = seg.get("start")
@@ -174,11 +213,19 @@ def _parse_response(data: dict) -> STTResult:
                 text=seg_text,
                 start=float(start),
                 end=float(end),
-                # Mistral labels speakers as `speaker_id`; absent on plain runs.
-                speaker=seg.get("speaker_id"),
+                speaker=_speaker(seg),
             )
         )
     return STTResult(text=text, segments=segments)
+
+
+def _speaker(span: dict) -> str | None:
+    """Mistral's `speaker_id` ("speaker_1"), or OpenRouter's `speaker`, a number.
+    Absent on plain runs."""
+    speaker = span.get("speaker_id", span.get("speaker"))
+    if speaker is None or speaker == "":
+        return None
+    return speaker if isinstance(speaker, str) else f"speaker_{speaker}"
 
 
 # ── ElevenLabs Scribe ────────────────────────────────────────────────────────

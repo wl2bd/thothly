@@ -97,7 +97,7 @@ class Settings(BaseSettings):
     # Optional speech-to-text layer (podcast episodes -> transcript). Same
     # OpenAI-compatible shape as the LLM layer above: point base_url + model at
     # Mistral's Voxtral (audio/transcriptions), a local vLLM/whisper.cpp server
-    # (no key), or OpenAI. Unset -> podcast episodes are skipped, exactly like a
+    # (no key), OpenRouter, or OpenAI. Unset -> podcast episodes are skipped, exactly like a
     # YouTube video with no subtitles. Mistral default model: voxtral-mini-latest.
     stt_base_url: str | None = None
     stt_api_key: str | None = None
@@ -117,6 +117,8 @@ class Settings(BaseSettings):
     # within one request, so we avoid chunking when we can. Mistral's general
     # transcription limit is 60 min; we stay just under it and only split
     # longer episodes (each chunk then diarized independently). Needs ffmpeg.
+    # OpenRouter and OpenAI have tighter limits, applied on top of this one
+    # (`request_limits` in app/pipeline/transcribe.py).
     stt_max_chunk_minutes: int = 55
     stt_max_concurrency: int = 4  # chunks transcribed in parallel
     # Podcasts render as diarized dialogue with speaker labels. On (and an LLM

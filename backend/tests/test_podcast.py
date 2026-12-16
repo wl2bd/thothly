@@ -221,3 +221,27 @@ def test_discovery_reads_the_feeds_own_transcript_before_exa(db, monkeypatch):
     assert items[0].has_transcript
     # Cached: the compile reuses it without another lookup.
     assert transcript_cache.get(AUDIO_URL).language == "fr"
+
+
+MB = 1024 * 1024
+
+
+@pytest.mark.parametrize("duration_s, size, minutes, max_bytes, expected", [
+    (50 * 60, 48 * MB, 55, None, None),  # fits: one request keeps the speaker ids consistent
+    (70 * 60, 60 * MB, 55, None, 55 * 60),  # too long
+    (9 * 60, 8 * MB, 10, 24 * MB, None),
+    (60 * 60, 57 * MB, 10, 24 * MB, 10 * 60),  # 128 kbps: ten minutes is 9.5 MB, the length decides
+    (30 * 60, 48 * MB, 55, 24 * MB, 810),  # too heavy: half the length, less a tenth of margin
+])
+def test_chunk_length_respects_both_limits(duration_s, size, minutes, max_bytes, expected):
+    assert podcast._chunk_seconds(duration_s, size, minutes, max_bytes) == expected
+
+
+def test_an_episode_is_split_for_the_endpoint_that_transcribes_it(db):
+    from app.pipeline.providers import Endpoint
+
+    with patch.object(podcast, "_download", side_effect=lambda url, d: d / "e.mp3"), \
+         patch.object(podcast, "_split", side_effect=lambda path, *limits: [path]) as split, \
+         patch.object(podcast, "transcribe_file", return_value=STTResult(text="Hello.")):
+        load_episode_transcript(_episode(), Endpoint("https://openrouter.ai/api/v1", "m", "k"))
+    assert split.call_args.args[1:] == (10, 24 * 1000 * 1000)

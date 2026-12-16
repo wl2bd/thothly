@@ -158,16 +158,17 @@ transcribed; with `TREG_TOKEN` or `MONID_API_KEY` set, it also looks up a
 published transcript at discovery. Otherwise a picked episode is audio, so
 turning it into a chapter needs a speech-to-text endpoint. Point `STT_BASE_URL`, `STT_MODEL`
 (and `STT_API_KEY` when required) at any OpenAI-compatible `audio/transcriptions`
-endpoint: **Mistral Voxtral** (`voxtral-mini-latest`), a local vLLM/whisper.cpp
-server (no key), or OpenAI. Visitors can also use their own ElevenLabs key from
+endpoint: **Mistral Voxtral** (`voxtral-mini-latest`), **OpenRouter** (from about
+$0.06 an hour of audio), a local vLLM/whisper.cpp server (no key), or OpenAI. Visitors can also use their own ElevenLabs key from
 AI models. See `.env.example`.
 
 Transcription runs lazily, only for the episodes you select, and is cached by
 audio URL, so re-compiling never re-pays for it. Episodes keep their diarized
 dialogue with per-speaker labels; when an LLM is configured, real speaker names
 are resolved by default (`PODCAST_SPEAKER_NAMING`), so disable it for plain
-"Speaker N" labels. Long episodes are split into chunks (default 55 min), which
-needs `ffmpeg` installed (short ones transcribe without it). Leave the variables
+"Speaker N" labels. Long episodes are split into chunks (default 55 min, 10 min on
+OpenRouter), which needs `ffmpeg` installed (short ones transcribe without it); a
+split episode loses its speaker labels. Leave the variables
 empty and episodes are simply skipped; many podcasts are also on YouTube, where
 native transcripts already cover them for free.
 
