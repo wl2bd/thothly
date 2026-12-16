@@ -25,7 +25,8 @@ The audience skews technical, but the deliverable is for any reader.
 ## Product Purpose
 
 Turn scattered web content into one polished, faithful **compilation** you can
-actually read: a clean EPUB for an e-reader, plus a Markdown twin for an AI.
+actually read: a clean EPUB for an e-reader, a PDF for an e-ink tablet, plus a
+Markdown twin for an AI.
 Thothly is about reading, not querying — the complement to NotebookLM (RAG/Q&A).
 Success: the result feels like a real edition (table of contents, chapters,
 attribution, Instapaper-grade typography), the user trusts nothing was silently
@@ -59,7 +60,9 @@ soul — never sterile.
 
 1. **Faithful by default.** The product never silently rewrites a source; the UI
    must make that trustworthiness visible (review-before-compile, per-item
-   preview, local-only). Practice the fidelity we promise.
+   preview, local-only). Practice the fidelity we promise. The one role that
+   rewords, editorial prose, is opt-in, applies to speech only, and is named
+   under the title of every chapter it touched.
 2. **The tool is the scribe; the compilation is the hero.** The interface serves
    the act of binding sources into one compilation and gets out of the way — but as a
    characterful scribe, not a blank form.

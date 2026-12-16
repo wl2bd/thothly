@@ -31,7 +31,6 @@ import {
   estimateCost,
   isLeftOut,
   isPolishOn,
-  isPolishable,
   isRawCaptions,
   polishRoleIds,
   sureItems,
@@ -153,11 +152,6 @@ export function ReviewView({
     llm?.available && !isPolishOn(llm, roles) && polishDefaultIds.length > 0
       ? () => setRolesMany(polishDefaultIds, true)
       : undefined;
-
-  // On an all-podcast selection the AI polish block is irrelevant and hidden.
-  const polishableSelected = items.filter(
-    (it) => selected.has(it.id) && isPolishable(it),
-  ).length;
 
   // What the cover's emblem and default authors are read from: the items that
   // will actually be compiled, in a stable order.
@@ -375,7 +369,7 @@ export function ReviewView({
       >
         {llm && connecting ? (
           <ConnectModelStep kind={connecting} config={llm} onDone={() => setConnecting(null)} />
-        ) : llm && llm.roles.length > 0 && polishableSelected > 0 ? (
+        ) : llm && llm.roles.length > 0 && includedCount > 0 ? (
           <RoleSelector
             onConnect={() => setConnecting("llm")}
             browserModel={storedModels.llm}

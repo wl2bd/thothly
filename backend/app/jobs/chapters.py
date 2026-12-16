@@ -19,6 +19,7 @@ from app.pipeline.transcript_md import transcript_to_markdown
 from app.pipeline.i18n import chrome, detect_language, normalize_language
 from app.pipeline.models import CompiledChapter
 from app.pipeline.providers import Endpoint
+from app.pipeline.roles import EDITORIAL
 from app.pipeline.titles import chapter_title
 from app.sources import youtube
 from app.sources.blog import Paywalled, ScrapeUnavailable, scrape_article
@@ -116,7 +117,11 @@ def polish(
 ) -> CompiledChapter:
     """The draft with the visitor's AI roles applied. Episodes keep their
     diarized text untouched: the content roles would flatten it and drop who
-    speaks; only their speaker labels may be named."""
+    speaks; only their speaker labels may be named.
+
+    Editorial prose isn't applied here: it edits the chapters once they are all
+    in (`pipeline.editorial`), and covers what the other roles would do to a
+    video, so a video waits for it untouched."""
     chapter = drafted.chapter
     if item.item_type == "podcast":
         if not settings.podcast_speaker_naming:
@@ -128,6 +133,10 @@ def polish(
             drafted.transcript, names, chrome(chapter.language)["speaker"]
         )
         return chapter.model_copy(update={"content_md": content})
+    if EDITORIAL in roles:
+        if item.item_type == "youtube":
+            return chapter
+        roles = [r for r in roles if r != EDITORIAL]
     if not roles:
         return chapter
     step("Polishing the text")

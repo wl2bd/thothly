@@ -53,15 +53,15 @@ def clean_transcript(
     should_stop: StopCheck = None,
 ) -> str:
     """Markdown for a video transcript with the selected item-roles applied."""
-    model = _model_key(endpoint)
+    model = model_key(endpoint)
     roles_key = _roles_key(role_ids)
-    cached = _get_cached(transcript.video_id, roles_key, model)
+    cached = get_cached(transcript.video_id, roles_key, model)
     if cached is not None:
         return cached
 
     md, ok = _build_transcript(transcript, role_ids, endpoint, should_stop)
     if ok:
-        _store(transcript.video_id, roles_key, model, md)
+        store_cached(transcript.video_id, roles_key, model, md)
     return md
 
 
@@ -75,25 +75,25 @@ def clean_markdown(
     should_stop: StopCheck = None,
 ) -> str:
     """Apply the article-applicable roles (copyedit, sections) to blog markdown."""
-    model = _model_key(endpoint)
+    model = model_key(endpoint)
     roles_key = _roles_key(role_ids)
-    cached = _get_cached(content_key, roles_key, model)
+    cached = get_cached(content_key, roles_key, model)
     if cached is not None:
         return cached
 
     body = content_md
     ok = True
     if COPYEDIT in role_ids and body.strip():
-        chunks = _group_paragraphs(body, settings.llm_chunk_words)
-        edited, c_ok = _run_role(
+        chunks = group_paragraphs(body, settings.llm_chunk_words)
+        edited, c_ok = run_role(
             chunks, COPYEDIT, validate_copyedit, endpoint=endpoint, should_stop=should_stop
         )
         body = edited if edited.strip() else body
         ok = ok and c_ok
     # Only structure articles that have no headings of their own.
     if SECTIONS in role_ids and body.strip() and not _ATX_HEADING.search(body):
-        chunks = _group_paragraphs(body, settings.llm_chunk_words)
-        structured, s_ok = _run_role(
+        chunks = group_paragraphs(body, settings.llm_chunk_words)
+        structured, s_ok = run_role(
             chunks, SECTIONS, validate_sections, language=language,
             endpoint=endpoint, should_stop=should_stop,
         )
@@ -101,7 +101,7 @@ def clean_markdown(
         ok = ok and s_ok
 
     if ok:
-        _store(content_key, roles_key, model, body)
+        store_cached(content_key, roles_key, model, body)
     return body
 
 
@@ -130,10 +130,10 @@ def map_speaker_names(
     if len(speakers) < 2 or not llm_available(endpoint):
         return {}
 
-    model = _model_key(endpoint)
-    cached = _get_cached(transcript.video_id, _SPEAKER_NAMES_KEY, model)
+    model = model_key(endpoint)
+    cached = get_cached(transcript.video_id, _SPEAKER_NAMES_KEY, model)
     if cached is not None:
-        return _filter_map(_safe_json(cached), speakers)
+        return _filter_map(safe_json(cached), speakers)
 
     try:
         raw = complete(
@@ -148,7 +148,7 @@ def map_speaker_names(
 
     mapping = _parse_speaker_map(raw, speakers)
     if mapping:
-        _store(transcript.video_id, _SPEAKER_NAMES_KEY, model, json.dumps(mapping))
+        store_cached(transcript.video_id, _SPEAKER_NAMES_KEY, model, json.dumps(mapping))
     return mapping
 
 
@@ -194,10 +194,10 @@ def _parse_speaker_map(raw: str, speakers: list[str]) -> dict[str, str]:
     match = re.search(r"\{.*\}", raw, re.S)
     if not match:
         return {}
-    return _filter_map(_safe_json(match.group(0)), speakers)
+    return _filter_map(safe_json(match.group(0)), speakers)
 
 
-def _safe_json(text: str) -> dict:
+def safe_json(text: str) -> dict:
     try:
         data = json.loads(text)
     except (ValueError, TypeError):
@@ -264,8 +264,8 @@ def _build_transcript(
     md, body_ok = _body_from_texts(texts, do_punct, do_copyedit, endpoint, should_stop)
     ok = ok and body_ok
     if do_sections and md.strip():
-        chunks = _group_paragraphs(md, settings.llm_chunk_words)
-        structured, sec_ok = _run_role(
+        chunks = group_paragraphs(md, settings.llm_chunk_words)
+        structured, sec_ok = run_role(
             chunks, SECTIONS, validate_sections,
             language=transcript.language,
             endpoint=endpoint,
@@ -293,7 +293,7 @@ def _body_from_texts(
     # tracks already sentence-split cleanly for free.
     if do_punct and not is_punctuated(full):
         chunks = _split_words(full, settings.llm_chunk_words)
-        body, p_ok = _run_role(
+        body, p_ok = run_role(
             chunks, PUNCTUATE, validate_preserve, endpoint=endpoint, should_stop=should_stop
         )
         if not body.strip():
@@ -303,8 +303,8 @@ def _body_from_texts(
         body = segments_to_markdown(texts)
 
     if do_copyedit and body.strip():
-        chunks = _group_paragraphs(body, settings.llm_chunk_words)
-        edited, c_ok = _run_role(
+        chunks = group_paragraphs(body, settings.llm_chunk_words)
+        edited, c_ok = run_role(
             chunks, COPYEDIT, validate_copyedit, endpoint=endpoint, should_stop=should_stop
         )
         body = edited if edited.strip() else body
@@ -324,7 +324,7 @@ def _body_from_texts(
 # uncached so a later retry can still succeed; a deterministic fidelity reject
 # does not (re-running the same model would drift the same way).
 # ---------------------------------------------------------------------------
-def _run_role(
+def run_role(
     chunks: list[str],
     role_id: str,
     validate,
@@ -335,22 +335,27 @@ def _run_role(
 ) -> tuple[str, bool]:
     if not chunks:
         return "", True
-    outputs, no_transient = _transform_chunks(
+    outputs, no_transient = transform_chunks(
         chunks, get_role(role_id).prompt(language), validate, endpoint, should_stop
     )
     pieces = [out if out is not None else raw for raw, out in zip(chunks, outputs)]
     return "\n\n".join(p for p in pieces if p.strip()), no_transient
 
 
-def _transform_chunks(
-    chunks: list[str],
+def transform_chunks(
+    chunks: list,
     system: str,
     validate,
     endpoint: Endpoint | None,
     should_stop: StopCheck = None,
+    *,
+    render: Callable[..., str] = str,
 ) -> tuple[list[str | None], bool]:
     """Transform chunks in parallel. Output[i] is None when chunk i must fall
     back (drift or error). Second return is False if any call errored out.
+
+    `render` writes a chunk as the model reads it: a plain text is sent as it
+    is, a richer chunk brings its own context.
 
     `endpoint` goes to each call as an argument on purpose: the pool's threads
     don't inherit context, so anything implicit would fall back to the server's
@@ -358,12 +363,13 @@ def _transform_chunks(
     results: list[str | None] = [None] * len(chunks)
     transient = False
 
-    def work(index: int, chunk: str) -> tuple[int, str | None, bool]:
+    def work(index: int, chunk) -> tuple[int, str | None, bool]:
         # Checked before every call: the chunks still queued cost nothing.
         if should_stop and should_stop():
             raise CompileStopped()
         try:
-            out = complete(system, chunk, max_tokens=_budget(chunk), endpoint=endpoint)
+            user = render(chunk)
+            out = complete(system, user, max_tokens=_budget(user), endpoint=endpoint)
         except LLMError as exc:
             logger.warning("Chunk %d: LLM error (%s) — using source text", index, exc)
             return index, None, True  # transient: don't cache, allow retry
@@ -428,7 +434,7 @@ def _split_words(text: str, max_words: int) -> list[str]:
     ]
 
 
-def _group_paragraphs(md: str, max_words: int) -> list[str]:
+def group_paragraphs(md: str, max_words: int) -> list[str]:
     paragraphs = [p for p in md.split("\n\n") if p.strip()]
     groups: list[str] = []
     current: list[str] = []
@@ -448,7 +454,7 @@ def _group_paragraphs(md: str, max_words: int) -> list[str]:
 # ---------------------------------------------------------------------------
 # Cache (transcript_llm_cache) — mirrors transcript_cache.py
 # ---------------------------------------------------------------------------
-def _model_key(endpoint: Endpoint | None) -> str:
+def model_key(endpoint: Endpoint | None) -> str:
     resolved = llm_endpoint(endpoint)
     return resolved.model if resolved else ""
 
@@ -457,7 +463,7 @@ def _roles_key(role_ids: list[str]) -> str:
     return ",".join(sorted(set(role_ids)))
 
 
-def _get_cached(content_key: str, roles_key: str, model: str) -> str | None:
+def get_cached(content_key: str, roles_key: str, model: str) -> str | None:
     with get_connection() as conn:
         row = conn.execute(
             "SELECT content_md FROM transcript_llm_cache "
@@ -467,7 +473,7 @@ def _get_cached(content_key: str, roles_key: str, model: str) -> str | None:
     return row["content_md"] if row is not None else None
 
 
-def _store(content_key: str, roles_key: str, model: str, content_md: str) -> None:
+def store_cached(content_key: str, roles_key: str, model: str, content_md: str) -> None:
     with get_connection() as conn:
         conn.execute(
             "INSERT OR REPLACE INTO transcript_llm_cache "

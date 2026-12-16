@@ -50,6 +50,7 @@ export function CompletedView({ jobId, job }: { jobId: string; job: JobResponse 
     };
   }, [jobId]);
   const epubBytes = job.epub_bytes ?? null;
+  const pdfBytes = job.pdf_bytes ?? null;
   const chapters = useMemo(() => (md ? splitBook(md) : []), [md]);
   const [at, setAt] = useState(0);
   const [find, setFind] = useState("");
@@ -159,12 +160,16 @@ export function CompletedView({ jobId, job }: { jobId: string; job: JobResponse 
             <div className="flex flex-col gap-2">
               <BookActions
                 epubUrl={getDownloadUrl(jobId)}
+                pdfUrl={pdfBytes != null ? getDownloadUrl(jobId, "pdf") : undefined}
                 mdUrl={getDownloadUrl(jobId, "md")}
                 title={job.book_title ?? ""}
                 epubNote={
                   epubBytes != null
                     ? `For your e-reader · ${formatBytes(epubBytes)}`
                     : "For your e-reader"
+                }
+                pdfNote={
+                  pdfBytes != null ? `For an e-ink tablet · ${formatBytes(pdfBytes)}` : undefined
                 }
                 mdNote={
                   tokens != null ? `For your AI · ~${formatTokens(tokens)} tokens` : "For your AI"
@@ -173,7 +178,7 @@ export function CompletedView({ jobId, job }: { jobId: string; job: JobResponse 
               <CopyMarkdownButton md={md} shortcut tip="Copy the Markdown, to paste into your AI" />
             </div>
             <p className="text-muted-foreground text-xs">
-              EPUB for your e-reader · Markdown for your AI
+              EPUB for your e-reader{pdfBytes != null && " · PDF for a tablet"} · Markdown for your AI
             </p>
             {tokens != null && tokens > 200000 && (
               <p className="text-muted-foreground text-xs">

@@ -19,7 +19,7 @@ const TINTS: { id: CoverTint; label: string; color: string }[] = [
   { id: "cream", label: "Cream", color: "oklch(0.972 0.013 84)" },
   { id: "stone", label: "Stone", color: "oklch(0.9 0.016 80)" },
   { id: "ink", label: "Ink", color: "oklch(0.2 0.01 60)" },
-  { id: "gold", label: "Gold", color: "oklch(0.78 0.15 75)" },
+  { id: "gold", label: "Gold", color: "oklch(0.82 0.145 80)" },
 ];
 
 const EMBLEMS: { id: CoverEmblem; label: string }[] = [

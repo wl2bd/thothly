@@ -20,8 +20,8 @@ interface RoleSelectorProps {
 
 // AI polish, the one paid path, presented as a single master switch: on engages
 // the default set (the roles whose tier is "default": punctuation and a copyedit
-// pass), off clears every optional pass. The extras that invent structure or
-// generate text (sections, preface) appear under the switch once it is on,
+// pass), off clears every optional pass. The extras that reword, invent structure
+// or generate text (editorial prose, sections, preface) appear under the switch once it is on,
 // opt-in one by one.
 // Roles are grouped by their backend `tier` so the ids stay out of the UI.
 // Always rendered: with no model available, "Connect a model" stands where the

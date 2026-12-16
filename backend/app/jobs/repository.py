@@ -64,6 +64,8 @@ def get_job(job_id: str) -> JobResponse | None:
     if response.status == "completed":
         epub = output_file(job_id, "epub")
         response.epub_bytes = epub.stat().st_size if epub.exists() else None
+        pdf = output_file(job_id, "pdf")
+        response.pdf_bytes = pdf.stat().st_size if pdf.exists() else None
     return response
 
 

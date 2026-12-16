@@ -16,6 +16,7 @@ dependencies = [
     "openai>=1.0",
     "pillow>=12.2.0",
     "typesafe-sdk>=0.7.0",
+    "typst>=0.15.2",
 ]
 
 # The command's name. Renaming the tool means changing this key, nothing else.

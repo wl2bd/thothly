@@ -18,31 +18,37 @@ _CHROME: dict[str, dict[str, str]] = {
         "sources": "Sources", "preface": "Preface", "source": "Source",
         "author": "Author", "date": "Date", "speaker": "Speaker",
         "toc": "Table of contents", "start": "Start of content",
+        "edited": "Edited from speech",
     },
     "fr": {
         "sources": "Sources", "preface": "Préface", "source": "Source",
         "author": "Auteur", "date": "Date", "speaker": "Intervenant",
         "toc": "Table des matières", "start": "Début du contenu",
+        "edited": "Texte édité d'après l'oral",
     },
     "es": {
         "sources": "Fuentes", "preface": "Prefacio", "source": "Fuente",
         "author": "Autor", "date": "Fecha", "speaker": "Interlocutor",
         "toc": "Índice", "start": "Inicio del contenido",
+        "edited": "Texto editado a partir del habla",
     },
     "de": {
         "sources": "Quellen", "preface": "Vorwort", "source": "Quelle",
         "author": "Autor", "date": "Datum", "speaker": "Sprecher",
         "toc": "Inhaltsverzeichnis", "start": "Beginn des Inhalts",
+        "edited": "Aus dem Gesprochenen redigiert",
     },
     "it": {
         "sources": "Fonti", "preface": "Prefazione", "source": "Fonte",
         "author": "Autore", "date": "Data", "speaker": "Interlocutore",
         "toc": "Indice", "start": "Inizio del contenuto",
+        "edited": "Testo redatto dal parlato",
     },
     "pt": {
         "sources": "Fontes", "preface": "Prefácio", "source": "Fonte",
         "author": "Autor", "date": "Data", "speaker": "Orador",
         "toc": "Índice", "start": "Início do conteúdo",
+        "edited": "Texto editado a partir da fala",
     },
 }
 

@@ -126,11 +126,6 @@ export function isLeftOutState(state: CompileState | null | undefined): boolean 
   return state === "skipped" || state === "failed";
 }
 
-// AI polish acts on captions and articles; episodes keep their diarized text.
-export function isPolishable(item: DiscoveredItem): boolean {
-  return item.item_type === "youtube" || item.item_type === "blog";
-}
-
 // The roles the AI polish switch turns on, and whether it is on.
 export function polishRoleIds(llm: LlmConfig | null): string[] {
   return (llm?.roles ?? []).filter((r) => r.tier === "default").map((r) => r.id);
@@ -166,12 +161,35 @@ export function episodeCost(item: DiscoveredItem, pricing: LlmConfig["pricing"])
 const ROLE_PASSES: Record<RoleId, (item: DiscoveredItem) => boolean> = {
   punctuate: isRawCaptions,
   copyedit: () => true,
+  // Speech only: an article keeps its own wording.
+  editorial: (item) => item.item_type !== "blog",
   // Counted on every item: chapters make it a no-op on a video, but the review
   // doesn't know which videos have chapters.
   sections: () => true,
   // One short call on the chapter titles, too small to show.
   preface: () => false,
 };
+
+function estimatedWords(item: DiscoveredItem): number {
+  if (item.item_type === "blog") return (item.estimated_size_chars ?? 0) / CHARS_PER_WORD;
+  if (item.word_count || item.item_type === "youtube") return item.word_count ?? 0;
+  return ((item.estimated_duration_s ?? 0) / 60) * SPOKEN_WORDS_PER_MINUTE;
+}
+
+// Roughly what people say in a minute, to size an episode not transcribed yet.
+const SPOKEN_WORDS_PER_MINUTE = 150;
+
+// The roles that make a pass over this item. Editorial prose covers punctuation
+// and copyedit on a video, and is the only pass an episode gets.
+function passesOver(item: DiscoveredItem, roles: Set<string>): RoleId[] {
+  const picked = (Object.keys(ROLE_PASSES) as RoleId[]).filter(
+    (id) => roles.has(id) && ROLE_PASSES[id](item),
+  );
+  if (item.item_type === "podcast") return picked.filter((id) => id === "editorial");
+  return picked.includes("editorial")
+    ? picked.filter((id) => id !== "punctuate" && id !== "copyedit")
+    : picked;
+}
 
 export function estimateCost(
   items: DiscoveredItem[],
@@ -190,14 +208,11 @@ export function estimateCost(
     if (!selected.has(it.id)) continue;
     if (it.item_type === "podcast") {
       if (llm.stt_available) stt += episodeCost(it, pricing);
-      continue;
-    }
-    if (!llm.available || it.has_transcript === false) continue;
-    const words =
-      it.item_type === "youtube" ? (it.word_count ?? 0) : (it.estimated_size_chars ?? 0) / CHARS_PER_WORD;
-    for (const id of roles) {
-      if (ROLE_PASSES[id as RoleId]?.(it)) llmCost += pass(words);
-    }
+      // No text to be had, so none to edit.
+      if (needsTranscription(it) && !llm.stt_available) continue;
+    } else if (it.has_transcript === false) continue;
+    if (!llm.available) continue;
+    llmCost += passesOver(it, roles).length * pass(estimatedWords(it));
   }
   return { stt, llm: llmCost };
 }
