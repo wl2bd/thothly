@@ -1,0 +1,3 @@
+# Never line-ending converted: git reads a PDF as text.
+*.pdf binary
+*.epub binary
