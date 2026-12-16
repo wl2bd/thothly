@@ -98,7 +98,9 @@ def fetch_transcript(video_id: str, want: str | None = None) -> Transcript | Non
     segments = _segments(data)
     if not segments:
         return None
-    channel = (_call(VIDEO, video=video_id) or {}).get("channel") or {}
+    # Only for the author's name: not worth the quota while a playlist is read.
+    video = _call(VIDEO, video=video_id) if _take_slot() else None
+    channel = (video or {}).get("channel") or {}
     return Transcript(
         video_id=video_id,
         language=data.get("language") or "",
