@@ -5,7 +5,7 @@ import { PlusIcon } from "lucide-react";
 import { Kbd } from "@/components/ui/kbd";
 import { useShortcut } from "@/lib/shortcuts";
 import { buttonVariants } from "@/components/ui/button";
-import { BookActions, CopyMarkdownButton } from "@/components/book-actions";
+import { BookActions, CopyMarkdownButton, DownloadPdfButton } from "@/components/book-actions";
 import { Notice } from "@/components/ui/notice";
 import { Logomark } from "@/components/brand";
 import { CompilationPane, WorkPane } from "@/components/compilation-pane";
@@ -28,8 +28,8 @@ function builtChapterItems(items: DiscoveredItem[]): DiscoveredItem[] {
   return built.length ? built : selected.length ? selected : items;
 }
 
-// The payoff screen, framed as two destinations for the same compilation: EPUB
-// to read on an e-reader, Markdown to feed an AI. The Markdown twin is fetched
+// The payoff screen, framed as three destinations for the same compilation: EPUB
+// to read on an e-reader, PDF for an e-ink tablet, Markdown to feed an AI. The Markdown twin is fetched
 // once so we can offer instant Copy and show its size (the AI's context budget
 // is what the user weighs). We never gate by size: the right limit depends on
 // the target LLM, so we inform rather than hide.
@@ -153,8 +153,8 @@ export function CompletedView({ jobId, job }: { jobId: string; job: JobResponse 
         meta={meta}
         // What you do with the book, pinned under its contents so a long
         // table never pushes the downloads off screen. Download (the EPUB) is
-        // the one gold action, the copy for an AI sits under it; the formats
-        // are named once, in the line under them.
+        // the one gold action, the PDF and the copy for an AI sit under it;
+        // what each format is for is said once, in the line under them.
         footer={
           <div className={cn("flex flex-col gap-2", rise, riseIn)} style={delay(350)}>
             <div className="flex flex-col gap-2">
@@ -175,10 +175,13 @@ export function CompletedView({ jobId, job }: { jobId: string; job: JobResponse 
                   tokens != null ? `For your AI · ~${formatTokens(tokens)} tokens` : "For your AI"
                 }
               />
-              <CopyMarkdownButton md={md} shortcut tip="Copy the Markdown, to paste into your AI" />
+              <div className="grid auto-cols-fr grid-flow-col gap-2">
+                {pdfBytes != null && <DownloadPdfButton url={getDownloadUrl(jobId, "pdf")} />}
+                <CopyMarkdownButton md={md} shortcut tip="Copy the Markdown, to paste into your AI" />
+              </div>
             </div>
             <p className="text-muted-foreground text-xs">
-              EPUB for your e-reader{pdfBytes != null && " · PDF for a tablet"} · Markdown for your AI
+              EPUB for e-readers{pdfBytes != null && " · PDF for e-ink tablets"} · Markdown for AI
             </p>
             {tokens != null && tokens > 200000 && (
               <p className="text-muted-foreground text-xs">

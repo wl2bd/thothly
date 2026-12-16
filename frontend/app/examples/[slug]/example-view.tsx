@@ -5,21 +5,22 @@ import Link from "next/link";
 
 import { AppHeader } from "@/components/app-header";
 import { BackLink } from "@/components/back-link";
-import { BookActions, CopyMarkdownButton } from "@/components/book-actions";
+import { BookActions, CopyMarkdownButton, DownloadPdfButton } from "@/components/book-actions";
 import { BookContents, BookFind, BookReader, ChapterSections, MobileBookBar } from "@/components/book";
 import { countWords, splitBook } from "@/lib/book-md";
 import { findActive } from "@/lib/find";
 import { CompilationPane, WorkPane, Workspace } from "@/components/compilation-pane";
 import { buttonVariants } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { EXAMPLES, type ExampleSlug } from "@/lib/examples";
+import { EXAMPLES, type Example, type ExampleSlug } from "@/lib/examples";
 import { cn } from "@/lib/utils";
 
 export function ExampleView({ slug }: { slug: ExampleSlug }) {
-  const example: { title: string; view: "book" | "markdown" } = EXAMPLES[slug];
+  const example: Example = EXAMPLES[slug];
 
   const mdUrl = `/examples/${slug}.md`;
   const epubUrl = `/examples/${slug}.epub`;
+  const pdfUrl = example.pdf ? `/examples/${slug}.pdf` : undefined;
   const [md, setMd] = useState<string | null>(null);
   const [at, setAt] = useState(0);
   const [find, setFind] = useState("");
@@ -85,21 +86,26 @@ export function ExampleView({ slug }: { slug: ExampleSlug }) {
             </Link>
           }
           title={example.title}
-          meta={`3 Wikipedia articles${words != null ? ` · ~${words.toLocaleString("en-US")} words` : ""}`}
+          meta={`${example.from}${words != null ? ` · ~${words.toLocaleString("en-US")} words` : ""}`}
           footer={
             <div className="flex flex-col gap-2">
               <div className="flex flex-col gap-2">
                 <BookActions
                   epubUrl={epubUrl}
+                  pdfUrl={pdfUrl}
                   mdUrl={mdUrl}
                   title={example.title}
                   epubNote="For your e-reader"
+                  pdfNote="For an e-ink tablet"
                   mdNote="For your AI"
                 />
-                <CopyMarkdownButton md={md} />
+                <div className="grid auto-cols-fr grid-flow-col gap-2">
+                  {pdfUrl && <DownloadPdfButton url={pdfUrl} />}
+                  <CopyMarkdownButton md={md} />
+                </div>
               </div>
               <p className="text-muted-foreground text-xs">
-                EPUB for your e-reader · Markdown for your AI
+                EPUB for e-readers{pdfUrl && " · PDF for e-ink tablets"} · Markdown for AI
               </p>
             </div>
           }

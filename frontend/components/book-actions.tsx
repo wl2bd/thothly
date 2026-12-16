@@ -71,6 +71,17 @@ export function CopyMarkdownButton({
   return tip ? <Tooltip content={tip}>{button}</Tooltip> : button;
 }
 
+// The PDF, typeset for the page of an e-ink tablet: beside the copy for an AI,
+// under the gold EPUB, so a tablet's owner never has to open the menu for it.
+export function DownloadPdfButton({ url }: { url: string }) {
+  return (
+    <a href={url} download className={cn(buttonVariants({ variant: "outline" }))}>
+      <DownloadIcon />
+      PDF
+    </a>
+  );
+}
+
 // The finished book's one primary action: a menu that downloads it (EPUB,
 // PDF or Markdown) or sends it to an e-reader. There is no one standard for that last
 // step, so it offers
@@ -139,7 +150,7 @@ export function BookActions({
           className={cn(buttonVariants(), "flex-1 gap-2 rounded-r-none bg-clip-border")}
         >
           <DownloadIcon />
-          Download
+          Download EPUB
           <Kbd>D</Kbd>
         </a>
         <DropdownMenu>
@@ -206,8 +217,8 @@ export function BookActions({
       <Dialog open={help} onOpenChange={setHelp}>
         <DialogContent className="gap-5 p-6 sm:max-w-md">
           <DialogHeader className="pr-8">
-            <DialogTitle>Put the EPUB on your e-reader</DialogTitle>
-            <DialogDescription>Download it first, then:</DialogDescription>
+            <DialogTitle>Put it on your e-reader</DialogTitle>
+            <DialogDescription>Download the EPUB first, then:</DialogDescription>
           </DialogHeader>
           <dl className="flex flex-col gap-4 text-sm">
             <div>
@@ -218,7 +229,7 @@ export function BookActions({
               </dd>
             </div>
             <div>
-              <dt className="font-medium">PocketBook, Boox, reMarkable</dt>
+              <dt className="font-medium">PocketBook, Boox{!pdfUrl && ", reMarkable"}</dt>
               <dd className="text-muted-foreground">
                 Each has its own send-by-email address or app, set up in the
                 device&apos;s settings. USB works on all of them.
@@ -230,6 +241,15 @@ export function BookActions({
                 Plug it in and drop the file into its books folder.
               </dd>
             </div>
+            {pdfUrl && (
+              <div>
+                <dt className="font-medium">reMarkable and other e-ink tablets</dt>
+                <dd className="text-muted-foreground">
+                  Take the PDF instead: its pages are laid out for a tablet&apos;s
+                  screen. Send it with the tablet&apos;s own app.
+                </dd>
+              </div>
+            )}
           </dl>
         </DialogContent>
       </Dialog>
