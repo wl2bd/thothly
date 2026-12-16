@@ -160,3 +160,39 @@ def test_route_without_ttl_is_not_cached(both):
         gateway.call(ROUTE, body={"q": 1})
         gateway.call(ROUTE, body={"q": 1})
     assert t.call_count == 2
+
+
+def test_a_failure_reported_inside_a_200_is_not_cached_when_the_route_says_so(both):
+    route = Route(monid_provider="tinyfish", monid_endpoint="/free/fetch", cache_ttl_s=3600,
+                  keep=lambda data: bool(data["results"]))
+    failed, found = {"results": [], "errors": [{"error": "timeout"}]}, {"results": [1], "errors": []}
+    with patch.object(gateway, "_call_monid",
+                      side_effect=[_resp(200, "monid", failed), _resp(200, "monid", found)]) as m:
+        assert gateway.call(route, body={"urls": ["u"]}).data == failed
+        assert gateway.call(route, body={"urls": ["u"]}).data == found
+        assert gateway.call(route, body={"urls": ["u"]}).cached is True
+    assert m.call_count == 2
+
+
+def test_gateway_error_carries_the_last_status(both):
+    with patch.object(gateway, "_call_monid", return_value=_resp(429, "monid")):
+        with pytest.raises(GatewayError) as caught:
+            gateway.call(Route(monid_provider="sft", monid_endpoint="/free/youtube/transcript"))
+    assert caught.value.status == 429
+
+
+@pytest.mark.parametrize("run, expected", [
+    # Shapes of real runs (2026-12-16): a found answer sits under `output`, a
+    # vendor error under `providerResponse.error` with a null `output`.
+    ({"providerResponse": {"httpStatus": 200}, "output": {"videoId": "v"}}, (200, {"videoId": "v"})),
+    ({"providerResponse": {"httpStatus": 404, "error": {"error": {"code": "not_found"}}}, "output": None},
+     (404, {"error": {"code": "not_found"}})),
+])
+def test_monid_reads_the_run_output(monkeypatch, run, expected):
+    monkeypatch.setattr(gateway.settings, "monid_api_key", "m")
+    real_client = httpx.Client
+    handler = lambda request: httpx.Response(200, json={"runId": "r", "status": "COMPLETED", **run})
+    with patch.object(gateway.httpx, "Client",
+                      lambda **kw: real_client(transport=httpx.MockTransport(handler), **kw)):
+        r = gateway._call_monid("sft", "/free/youtube/transcript", None, {}, 5)
+    assert (r.status, r.data) == expected

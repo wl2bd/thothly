@@ -221,3 +221,67 @@ def test_discovery_reads_the_feeds_own_transcript_before_exa(db, monkeypatch):
     assert items[0].has_transcript
     # Cached: the compile reuses it without another lookup.
     assert transcript_cache.get(AUDIO_URL).language == "fr"
+
+
+MB = 1024 * 1024
+
+
+@pytest.mark.parametrize("duration_s, size, minutes, max_bytes, expected", [
+    (50 * 60, 48 * MB, 55, None, None),  # fits: one request keeps the speaker ids consistent
+    (70 * 60, 60 * MB, 55, None, 55 * 60),  # too long
+    (9 * 60, 8 * MB, 10, 24 * MB, None),
+    (60 * 60, 57 * MB, 10, 24 * MB, 10 * 60),  # 128 kbps: ten minutes is 9.5 MB, the length decides
+    (30 * 60, 48 * MB, 55, 24 * MB, 810),  # too heavy: half the length, less a tenth of margin
+])
+def test_chunk_length_respects_both_limits(duration_s, size, minutes, max_bytes, expected):
+    assert podcast._chunk_seconds(duration_s, size, minutes, max_bytes) == expected
+
+
+def test_an_episode_is_split_for_the_endpoint_that_transcribes_it(db):
+    from app.pipeline.providers import Endpoint
+
+    with patch.object(podcast, "_download", side_effect=lambda url, d: d / "e.mp3"), \
+         patch.object(podcast, "_split", side_effect=lambda path, *limits: [path]) as split, \
+         patch.object(podcast, "transcribe_file", return_value=STTResult(text="Hello.")):
+        load_episode_transcript(_episode(), Endpoint("https://openrouter.ai/api/v1", "m", "k"))
+    assert split.call_args.args[1:] == (10, 24 * 1000 * 1000)
+
+
+def test_a_chunk_without_timestamps_still_moves_the_next_one_along(db):
+    # Its length comes from the file, which is gone once the episode is cleaned up.
+    def split(path, *limits):
+        chunks = [path.with_name("chunk000.mp3"), path.with_name("chunk001.mp3")]
+        for chunk in chunks:
+            chunk.write_bytes(b"audio")
+        return chunks
+
+    results = [STTResult(text="First part."), STTResult(text="Second.", segments=[STTSegment("Second.", 1.0, 2.0)])]
+    with patch.object(podcast, "_download", side_effect=lambda url, d: d / "e.mp3"), \
+         patch.object(podcast, "_split", side_effect=split), \
+         patch.object(podcast, "_probe_duration", side_effect=lambda p: 600.0 if p.exists() else None), \
+         patch.object(podcast, "transcribe_file", side_effect=results):
+        transcript = load_episode_transcript(_episode())
+    assert [s.start_s for s in transcript.segments] == [0.0, 601.0]
+
+
+def test_a_chunk_refused_beside_the_others_is_tried_again_alone(tmp_path):
+    # A pay-as-you-go account near its balance takes one request at a time and
+    # refuses the rest (402): one refusal used to lose the whole episode.
+    chunks = [tmp_path / f"chunk{i}.mp3" for i in range(3)]
+    asked = []
+
+    def transcribe(path, endpoint):
+        asked.append(path)
+        if path != chunks[0] and asked.count(path) == 1:
+            raise podcast.TranscribeError("402")
+        return STTResult(text=path.stem)
+
+    with patch.object(podcast, "transcribe_file", side_effect=transcribe):
+        assert [r.text for r in podcast._transcribe_chunks(chunks, None)] == ["chunk0", "chunk1", "chunk2"]
+
+
+def test_an_endpoint_that_refuses_every_chunk_is_not_asked_again(tmp_path):
+    with patch.object(podcast, "transcribe_file", side_effect=podcast.TranscribeError("down")) as ask:
+        with pytest.raises(podcast.TranscribeError):
+            podcast._transcribe_chunks([tmp_path / "a", tmp_path / "b"], None)
+    assert ask.call_count == 2

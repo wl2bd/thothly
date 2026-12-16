@@ -575,6 +575,17 @@ def test_job_pages_are_not_articles(url):
 
 
 @pytest.mark.parametrize("url", [
+    "https://www.quora.com/How-do-transformers-work",
+    "https://www.udemy.com/course/learn-stoicism/",
+    "https://fr.scribd.com/document/123/Notes",
+    "https://www.etsy.com/listing/1/coffee-map",
+    "https://www.tripadvisor.com/Attraction_Review-1",
+])
+def test_hosts_with_no_readable_article_are_dropped(url):
+    assert is_article_like(url) is False
+
+
+@pytest.mark.parametrize("url", [
     "https://jbi.global/sites/default/files/How%20To%20Create%20A%20Thread%20On%20X.Pdf",
     "https://example.com/papers/report.pdf",
     "https://example.com/report.PDF?download=1",

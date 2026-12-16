@@ -33,7 +33,8 @@ from app.pipeline.providers import Endpoint
 from app.pipeline.transcribe import (
     STTResult,
     TranscribeError,
-    stt_available,
+    request_limits,
+    stt_endpoint,
     transcribe_file,
 )
 from app.sources import exa_podcast, rss_transcript, transcript_cache
@@ -81,7 +82,8 @@ def find_published_transcript(item: DiscoveredItem) -> Transcript | None:
 
 
 def _transcribe_episode(audio_url: str, stt: Endpoint | None) -> Transcript | None:
-    if not stt_available(stt):
+    stt = stt_endpoint(stt)
+    if stt is None:
         logger.info("No STT endpoint configured; skipping podcast %s", audio_url)
         return None
 
@@ -90,8 +92,10 @@ def _transcribe_episode(audio_url: str, stt: Endpoint | None) -> Transcript | No
         audio_path = _download(audio_url, workdir)
         if audio_path is None:
             return None
-        chunks = _split(audio_path, settings.stt_max_chunk_minutes)
+        chunks = _split(audio_path, *request_limits(stt))
         results = _transcribe_chunks(chunks, stt)
+        # Reads the chunks' lengths, so before they are deleted.
+        segments = _assemble_segments(chunks, results)
     except TranscribeError as exc:
         # One chunk failing leaves a gap, so we drop the whole episode rather
         # than emit a silently-incomplete chapter (the spent calls are wasted,
@@ -104,7 +108,6 @@ def _transcribe_episode(audio_url: str, stt: Endpoint | None) -> Transcript | No
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
 
-    segments = _assemble_segments(chunks, results)
     if not segments:
         return None
     return Transcript(video_id=audio_url, language="", segments=segments)
@@ -178,8 +181,19 @@ def _download(audio_url: str, workdir: Path) -> Path | None:
         return None
 
 
-def _split(path: Path, max_minutes: int) -> list[Path]:
-    """Split audio into <= max_minutes chunks for the per-request length cap.
+def _chunk_seconds(
+    duration_s: float, size: int, max_minutes: int, max_bytes: int | None
+) -> int | None:
+    """How long each chunk may be, or None when the file fits in one request."""
+    limit = max_minutes * 60
+    if max_bytes and size > max_bytes:
+        # A tenth of margin: the bitrate isn't the same all along a file.
+        limit = min(limit, int(duration_s * max_bytes / size * 0.9))
+    return max(limit, 1) if duration_s > limit else None
+
+
+def _split(path: Path, max_minutes: int, max_bytes: int | None = None) -> list[Path]:
+    """Split audio into chunks under the per-request length and size caps.
 
     Needs ffmpeg. Without it (or if probing/splitting fails) we fall back to the
     whole file as a single chunk: fine for typical episodes, while very long
@@ -191,14 +205,17 @@ def _split(path: Path, max_minutes: int) -> list[Path]:
         return [path]
 
     duration = _probe_duration(path)
-    if duration is None or duration <= max_minutes * 60:
+    if duration is None:
+        return [path]
+    chunk_s = _chunk_seconds(duration, path.stat().st_size, max_minutes, max_bytes)
+    if chunk_s is None:
         return [path]
 
     pattern = str(path.with_name(f"chunk%03d{path.suffix}"))
     try:
         subprocess.run(
             ["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", str(path),
-             "-f", "segment", "-segment_time", str(max_minutes * 60),
+             "-f", "segment", "-segment_time", str(chunk_s),
              "-c", "copy", pattern],
             check=True,
             timeout=_DOWNLOAD_TIMEOUT_S,
@@ -228,11 +245,29 @@ def _probe_duration(path: Path) -> float | None:
 
 
 def _transcribe_chunks(chunks: list[Path], stt: Endpoint | None) -> list[STTResult]:
-    """Transcribe chunks in parallel, preserving order. A single chunk's failure
-    propagates (TranscribeError) so the caller drops the whole episode."""
+    """Transcribe chunks in parallel, preserving order.
+
+    A chunk refused while others went through is tried again on its own: an
+    OpenRouter account with a few dollars left takes one request at a time and
+    answers 402 to the rest. A chunk that still fails propagates
+    (TranscribeError), so the caller drops the whole episode."""
+
+    def attempt(chunk: Path) -> STTResult | TranscribeError:
+        try:
+            return transcribe_file(chunk, endpoint=stt)
+        except TranscribeError as exc:
+            return exc
+
     workers = max(1, settings.stt_max_concurrency)
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        return list(pool.map(lambda c: transcribe_file(c, endpoint=stt), chunks))
+        outcomes = list(pool.map(attempt, chunks))
+    failures = [o for o in outcomes if isinstance(o, TranscribeError)]
+    if len(failures) == len(chunks):
+        raise failures[0]
+    return [
+        transcribe_file(chunk, endpoint=stt) if isinstance(outcome, TranscribeError) else outcome
+        for chunk, outcome in zip(chunks, outcomes)
+    ]
 
 
 def _suffix_from_url(audio_url: str) -> str:

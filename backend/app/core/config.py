@@ -47,6 +47,11 @@ class Settings(BaseSettings):
     # calls when treg is down, out of balance or rate limited (app/core/gateway.py).
     monid_api_key: str | None = None
     monid_base_url: str = "https://api.monid.ai"
+    # With a Monid key, take a YouTube transcript's text from Monid's free tools
+    # before buying it (half the price of a video), and read the video through
+    # them when the main backend refuses. Free but slower (3 to 17 s a call) and
+    # capped (50 calls an hour, 200 a day per workspace). Off → never asked.
+    youtube_free_transcripts: bool = True
 
     # Decision model: search triage (one call per search judges every result,
     # compilable? relevant? level, freshness, and re-orders the list) and the
@@ -92,7 +97,7 @@ class Settings(BaseSettings):
     # Optional speech-to-text layer (podcast episodes -> transcript). Same
     # OpenAI-compatible shape as the LLM layer above: point base_url + model at
     # Mistral's Voxtral (audio/transcriptions), a local vLLM/whisper.cpp server
-    # (no key), or OpenAI. Unset -> podcast episodes are skipped, exactly like a
+    # (no key), OpenRouter, or OpenAI. Unset -> podcast episodes are skipped, exactly like a
     # YouTube video with no subtitles. Mistral default model: voxtral-mini-latest.
     stt_base_url: str | None = None
     stt_api_key: str | None = None
@@ -112,6 +117,8 @@ class Settings(BaseSettings):
     # within one request, so we avoid chunking when we can. Mistral's general
     # transcription limit is 60 min; we stay just under it and only split
     # longer episodes (each chunk then diarized independently). Needs ffmpeg.
+    # OpenRouter and OpenAI have tighter limits, applied on top of this one
+    # (`request_limits` in app/pipeline/transcribe.py).
     stt_max_chunk_minutes: int = 55
     stt_max_concurrency: int = 4  # chunks transcribed in parallel
     # Podcasts render as diarized dialogue with speaker labels. On (and an LLM

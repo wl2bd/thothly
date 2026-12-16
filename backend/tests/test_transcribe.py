@@ -199,3 +199,98 @@ def test_elevenlabs_key_check_refuses_a_bad_key():
     with patch.object(transcribe.httpx, "get", return_value=bad):
         with pytest.raises(KeyRefused):
             transcribe.elevenlabs_models(ELEVENLABS)
+
+
+# ── OpenRouter: OpenAI-compatible, with its own rules ────────────────────────
+
+@pytest.fixture
+def openrouter(monkeypatch):
+    monkeypatch.setattr(transcribe.settings, "stt_base_url", "https://openrouter.ai/api/v1")
+    monkeypatch.setattr(transcribe.settings, "stt_model", "nvidia/nemotron-3.5-transcribe")
+    monkeypatch.setattr(transcribe.settings, "stt_api_key", "key")
+
+
+class _BadRequest(Exception):
+    status_code = 400
+
+
+def _sent(create):
+    return [
+        (c.kwargs.get("response_format"), c.kwargs.get("timestamp_granularities"), c.kwargs.get("extra_body"))
+        for c in create.call_args_list
+    ]
+
+
+def test_openrouter_is_asked_for_verbose_json(openrouter, tmp_path):
+    # It ignores timestamps and refuses `diarize` without it.
+    fake = MagicMock()
+    create = fake.audio.transcriptions.with_raw_response.create
+    create.return_value = _raw({"text": "Hi.", "segments": [{"text": "Hi.", "start": 0, "end": 1, "speaker": 0}]})
+    with patch.object(transcribe, "openai_client", return_value=fake):
+        result = transcribe_file(_audio(tmp_path))
+    assert _sent(create) == [("verbose_json", ["segment"], {"diarize": True})]
+    assert [(s.text, s.speaker) for s in result.segments] == [("Hi.", "speaker_0")]
+
+
+def test_openrouter_model_without_diarization_keeps_its_timestamps(openrouter, tmp_path):
+    fake = MagicMock()
+    create = fake.audio.transcriptions.with_raw_response.create
+    create.side_effect = [
+        _BadRequest("cannot diarize"),
+        _raw({"text": "Hi.", "segments": [{"text": "Hi.", "start": 0, "end": 1}]}),
+    ]
+    with patch.object(transcribe, "openai_client", return_value=fake):
+        result = transcribe_file(_audio(tmp_path))
+    assert _sent(create)[1] == ("verbose_json", ["segment"], None)
+    assert [(s.end, s.speaker) for s in result.segments] == [(1.0, None)]
+
+
+def test_openrouter_model_without_timestamps_still_gives_its_text(openrouter, tmp_path):
+    fake = MagicMock()
+    create = fake.audio.transcriptions.with_raw_response.create
+    create.side_effect = [_BadRequest(), _BadRequest(), _raw({"text": "plain"})]
+    with patch.object(transcribe, "openai_client", return_value=fake):
+        assert transcribe_file(_audio(tmp_path)).text == "plain"
+    assert _sent(create)[2] == (None, None, None)
+
+
+def test_speakers_given_on_words_only_are_kept():
+    # `diarize` labels the words; some providers leave the segments unlabelled.
+    result = transcribe._parse_response({
+        "text": "Hello there. Hi, you?",
+        "segments": [{"text": "Hello there. Hi, you?", "start": 0, "end": 3}],
+        "words": [
+            {"word": "Hello", "start": 0.0, "end": 0.4, "speaker": 0},
+            {"word": "there.", "start": 0.4, "end": 1.2, "speaker": 0},
+            {"word": "Hi,", "start": 1.5, "end": 1.8, "speaker": 1},
+            {"word": "you?", "start": 1.9, "end": 3.0, "speaker": 1},
+        ],
+    })
+    assert [(s.text, s.start, s.end, s.speaker) for s in result.segments] == [
+        ("Hello there.", 0.0, 1.2, "speaker_0"), ("Hi, you?", 1.5, 3.0, "speaker_1"),
+    ]
+
+
+def test_words_without_speakers_do_not_replace_the_segments():
+    result = transcribe._parse_response({
+        "text": "One. Two.",
+        "segments": [{"text": "One. Two.", "start": 0, "end": 2}],
+        "words": [{"word": "One.", "start": 0, "end": 1}, {"word": "Two.", "start": 1, "end": 2}],
+    })
+    assert [s.text for s in result.segments] == ["One. Two."]
+
+
+@pytest.mark.parametrize("base_url, minutes, capped", [
+    ("https://openrouter.ai/api/v1", 10, True),
+    ("https://api.openai.com/v1", 55, True),
+    ("https://api.mistral.ai/v1", 55, False),
+    ("http://localhost:8000/v1", 55, False),
+])
+def test_request_limits_follow_the_provider(base_url, minutes, capped):
+    limits = transcribe.request_limits(transcribe.Endpoint(base_url, "m"))
+    assert limits[0] == minutes and (limits[1] is not None) == capped
+
+
+def test_a_shorter_chunk_setting_wins_over_the_provider_cap(monkeypatch):
+    monkeypatch.setattr(transcribe.settings, "stt_max_chunk_minutes", 5)
+    assert transcribe.request_limits(transcribe.Endpoint("https://openrouter.ai/api/v1", "m"))[0] == 5

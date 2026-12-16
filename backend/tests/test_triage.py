@@ -21,7 +21,7 @@ def _v(results, freshness="any", level="any"):
 
 def test_drops_uncompilable_and_off_topic_then_sorts_by_relevance():
     results = [_r(0), _r(1), _r(2), _r(3)]
-    verdict = _v([_j(0, relevance=1), _j(1, compilable=False, relevance=3), _j(2, relevance=0), _j(3, relevance=3)])
+    verdict = _v([_j(0, relevance=1.8), _j(1, compilable=False, relevance=3), _j(2, relevance=0), _j(3, relevance=3)])
     assert [r.id for r in rank(results, verdict)] == ["x:3", "x:0"]
 
 
@@ -53,11 +53,11 @@ def test_failure_returns_results_untouched():
         assert triage("q", results) == results
 
 
-def test_fractional_relevance_drops_below_half_and_sorts_finely():
-    """TypeSafe scores a spectrum, not a rung: 0.4 is off-topic, 0.6 is not, and
-    two results a tenth apart still sort in the right order."""
+def test_fractional_relevance_drops_the_loosely_related_and_sorts_finely():
+    """The judge scores a spectrum, not a rung: 1.4 is nearer "loosely related"
+    than "on topic", and two results a tenth apart still sort in order."""
     results = [_r(0), _r(1), _r(2)]
-    verdict = _v([_j(0, relevance=2.3), _j(1, relevance=0.4), _j(2, relevance=2.4)])
+    verdict = _v([_j(0, relevance=2.3), _j(1, relevance=1.4), _j(2, relevance=2.4)])
     assert [r.id for r in rank(results, verdict)] == ["x:2", "x:0"]
 
 
@@ -113,6 +113,34 @@ def test_typesafe_skips_a_result_the_model_left_unanswered():
     assert [r.id for r in rank([_r(0), _r(1)], verdict)] == ["x:1", "x:0"]
 
 
+# --- Low-value formats: ranked down, dropped only when there is better ---------
+
+def test_bait_drops_out_when_there_is_enough_better():
+    results = [_r(i) for i in range(5)]
+    verdict = _v([_j(0, relevance=2.3, format="bait"), _j(1, relevance=2.1, format="promo"), _j(2), _j(3), _j(4)])
+    assert [r.id for r in rank(results, verdict)] == ["x:2", "x:3", "x:4"]
+
+
+def test_a_list_of_tips_stays_but_after_what_explains():
+    results = [_r(i) for i in range(4)]
+    verdict = _v([_j(0, relevance=2.8, format="listicle"), _j(1, relevance=2.4), _j(2, relevance=2.5), _j(3, relevance=2.6)])
+    ranked = rank(results, verdict)
+    assert [r.id for r in ranked] == ["x:3", "x:2", "x:1", "x:0"]
+    assert round(ranked[-1].relevance, 2) == 2.3  # the interleaving with other providers sees it too
+
+
+def test_a_subject_made_of_bait_still_gets_its_best_results():
+    results = [_r(i) for i in range(5)]
+    verdict = _v([_j(i, relevance=2 + i / 10, format="bait") for i in range(5)])
+    assert [r.id for r in rank(results, verdict)] == ["x:4", "x:3", "x:2"]
+
+
+def test_the_backfill_never_brings_back_what_is_off_topic_or_unreadable():
+    results = [_r(i) for i in range(3)]
+    verdict = _v([_j(0, relevance=1.2), _j(1, relevance=3, compilable=False), _j(2, relevance=2.2, format="bait")])
+    assert [r.id for r in rank(results, verdict)] == ["x:2"]
+
+
 # --- Item triage: after a source unfolds into items -------------------------
 
 from app.search.triage import judge_items, set_aside_reasons  # noqa: E402
@@ -124,7 +152,7 @@ def test_set_aside_flags_uncompilable_items_with_a_reason():
 
 
 def test_off_topic_is_only_judged_against_a_real_query():
-    verdict = _v([_j(0, relevance=0), _j(1, relevance=2)])
+    verdict = _v([_j(0, relevance=0), _j(1, relevance=1.2)])
     assert set_aside_reasons(verdict, 2, has_query=True) == {0: "Likely off-topic"}
     assert set_aside_reasons(verdict, 2, has_query=False) == {}
 
@@ -153,5 +181,5 @@ def test_triage_runs_only_on_an_openrouter_llm_key(monkeypatch):
 
 def test_kept_results_carry_the_judged_relevance_so_providers_can_be_interleaved():
     results = [_r(0), _r(1)]
-    ranked = rank(results, _v([_j(0, relevance=1.4), _j(1, relevance=2.6)]))
-    assert [(r.id, r.relevance) for r in ranked] == [("x:1", 2.6), ("x:0", 1.4)]
+    ranked = rank(results, _v([_j(0, relevance=1.6), _j(1, relevance=2.6)]))
+    assert [(r.id, r.relevance) for r in ranked] == [("x:1", 2.6), ("x:0", 1.6)]
