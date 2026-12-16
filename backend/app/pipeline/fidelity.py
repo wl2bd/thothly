@@ -15,6 +15,7 @@ from collections import Counter
 from difflib import SequenceMatcher
 
 from app.pipeline.i18n import detect_language
+from app.pipeline.numerals import spoken_figures
 
 _NON_WORD = re.compile(r"[^\w]+", re.UNICODE)
 
@@ -33,7 +34,7 @@ def similarity(a: list[str], b: list[str]) -> float:
 # of the text, where a preamble lands; the same words mid-chapter are the
 # author's own.
 META_TEXT = re.compile(
-    r"\A\s*(here (?:is|'s)|voici|certainly|bien sûr|sure[,!]|as requested|"
+    r"\A\s*(here(?: is|['’]s)|voici|certainly|bien sûr|sure[,!]|as requested|"
     r"the (?:corrected|edited|cleaned)|le texte (?:corrigé|édité))\b",
     re.I,
 )
@@ -104,7 +105,7 @@ def editorial_fault(
     out = out.strip()
     if not out:
         return "empty"
-    if META_TEXT.search(out) and not META_TEXT.search(src):
+    if META_TEXT.search(out) and not _opens_like(src, out):
         return "opens with a preamble"
 
     may_go = set(cuts or ())
@@ -117,7 +118,7 @@ def editorial_fault(
         return "longer than the source"
     if length < _MIN_LENGTH * _letters(kept_text) - _LENGTH_SLACK:
         return "much shorter than the source"
-    if _cut_short(out):
+    if _cut_short(out) and norm_words(out)[-1:] != norm_words(src)[-1:]:
         return "stops mid-sentence"
 
     src_language, out_language = detect_language(src), detect_language(out)
@@ -137,8 +138,17 @@ def _letters(text: str) -> int:
     return sum(len(word) for word in norm_words(text))
 
 
+def _opens_like(src: str, out: str) -> bool:
+    """The speaker's own "So, here's the thing", once its "so" is gone."""
+    said, written = (
+        " ".join(norm_words(re.sub(r"['’]s\b", " is", text))) for text in (src, out)
+    )
+    return f" {' '.join(written.split()[:4])} " in f" {said} "
+
+
 def _cut_short(out: str) -> bool:
-    """Ends on a letter or a comma although the text is otherwise punctuated."""
+    """Ends on a letter or a comma although the text is otherwise punctuated. A
+    passage can end that way itself: the caller checks they end on the same word."""
     return (out[-1].isalnum() or out[-1] in ",;") and bool(re.search(r"[.!?…]\s", out))
 
 
@@ -193,11 +203,13 @@ _FIGURE = re.compile(r"\d(?:[\d.,  ']*\d)?")
 
 def _figure_fault(src: str, out: str) -> str | None:
     """A figure the source never gives. Separators don't count ("1 500", "1,500"
-    and "1500" are one figure), and a lone digit is too common to tell."""
+    and "1500" are one figure), nor does the writing ("fifteen" and "15"), and a
+    lone digit is too common to tell."""
     said: set[str] = set()
     for figure in _FIGURE.findall(src):
         # A run may be two figures side by side ("in 2020, 300 people").
         said.update((re.sub(r"\D", "", figure), *re.findall(r"\d+", figure)))
+    said |= spoken_figures(src, detect_language(src))
     for figure in _FIGURE.findall(_LIST_LINE.sub(r"\1", out)):
         if re.sub(r"\D", "", figure) in said:
             continue
@@ -224,13 +236,39 @@ def _list_fault(src: str, out: str) -> str | None:
     return None
 
 
+# Someone else's words as captions put them in the running text: "(student
+# speaks - why?)". A bare "(student speaks)" reports a turn nobody wrote down:
+# what follows it is the main speaker again, and takes no label.
+_ASIDE = re.compile(r"[(\[]\s*([^()\[\]:–—-]{2,40}?)\s*[:–—-]+\s*(\w[^()\[\]]*)")
+_MIN_ASIDE_SHARE = 0.6
+
+
+def _label_fault(src: str, out: str, labels: set[str]) -> bool:
+    """Whether a label the source doesn't use names someone it never quotes, or
+    is put on words the source gives to somebody else."""
+    asides = [
+        (set(norm_words(who)), set(norm_words(words))) for who, words in _ASIDE.findall(src)
+    ]
+    for paragraph in out.split("\n\n"):
+        label = SPEAKER_LABEL.match(paragraph.strip())
+        if not label or label.group(1) not in labels:
+            continue
+        name = set(norm_words(label.group(1)))
+        said: set[str] = set().union(*(words for who, words in asides if name <= who))
+        written = set(norm_words(paragraph.strip()[label.end() :]))
+        if not said or len(written & said) < _MIN_ASIDE_SHARE * len(written):
+            return True
+    return False
+
+
 def _speaker_fault(
     src: str, kept: list[str], out: str, labels: frozenset[str]
 ) -> str | None:
     """Who says what is a fact: no new speaker, and none who carries a real
     share of the passage may vanish."""
     spoken = set(SPEAKER_LABEL.findall(out))
-    if spoken - set(SPEAKER_LABEL.findall(src)) - labels:
+    new = spoken - set(SPEAKER_LABEL.findall(src)) - labels
+    if new and _label_fault(src, out, new):
         return "speaker not in the source"
 
     words: dict[str, int] = {}

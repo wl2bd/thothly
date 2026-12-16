@@ -199,6 +199,70 @@ def test_figures_may_change_their_separators():
     assert editorial_fault(src, out) is None
 
 
+# What follows comes from real transcripts edited by real models.
+def test_a_figure_said_in_words_may_be_written_in_digits():
+    src = BODY + " He was fifteen, in nineteen forty-five, and it sold fifteen million copies."
+    edited = EDITED.split("\n\n")[0]
+    for tail in (" He was 15, in 1945, and it sold 15 million copies.",
+                 " He was 15, in 1945, and it sold 15,000,000 copies."):
+        assert editorial_fault(src, edited + tail) is None
+    for wrong in ("50", "1954", "15,000"):
+        assert editorial_fault(src, f"{edited} He was {wrong}.") == f"figure not in the source: {wrong}"
+
+
+def test_french_figures_are_read_in_french():
+    src = (
+        "Alors euh, en mille neuf cent quarante-cinq, mon grand-père avait quatre-vingt-douze "
+        "francs en poche, voilà, et il est parti à pied avec ses deux frères vers la mer."
+    )
+    out = (
+        "En 1945, mon grand-père avait 92 francs en poche, et il est parti à pied avec ses deux "
+        "frères vers la mer."
+    )
+    assert editorial_fault(src, out) is None
+    assert editorial_fault(src, out.replace("92", "82")) == "figure not in the source: 82"
+
+
+def test_a_passage_cut_mid_sentence_may_end_where_it_was_cut():
+    src = BODY + " And my first book,"
+    edited = EDITED.split("\n\n")[0]
+    assert editorial_fault(src, f"{edited} And my first book,") is None
+    assert editorial_fault(src, f"{edited} And my") == "stops mid-sentence"
+
+
+@pytest.mark.parametrize("opening", ["Here's a bunch of advice.", "So, here's a bunch of advice."])
+def test_the_speakers_own_here_is_isnt_a_preamble(opening):
+    edited = EDITED.split("\n\n")[0]
+    assert editorial_fault(f"{opening} {BODY}", f"Here is a bunch of advice. {edited}") is None
+    for preamble in ("Here is the edited passage.", "Here's the edited passage."):
+        assert editorial_fault(f"{opening} {BODY}", f"{preamble} {edited}") == "opens with a preamble"
+
+
+QUESTION = "was travel a particularly common pastime for Romans, or did only the rich go?"
+
+
+@pytest.mark.parametrize("aside", [
+    f"(student speak - so like {QUESTION})", f"(a student speaks: {QUESTION})", f"[Student: {QUESTION}]",
+])
+def test_a_turn_quoted_in_an_aside_may_take_its_label(aside):
+    edited = EDITED.split("\n\n")[0]
+    question = "Was travel a particularly common pastime for Romans, or did only the rich go?"
+    out = f"{edited}\n\n**Student:** {question}"
+    assert editorial_fault(f"{BODY} {aside}", out) is None
+    assert editorial_fault(f"{BODY} {aside}", out.replace("Student", "Marco")) == "speaker not in the source"
+
+
+def test_a_label_never_lands_on_the_main_speakers_words():
+    """"(student speak)" alone says a student spoke, not what: the answer after
+    it is the lecturer's."""
+    src = f"{BODY} Any questions? (student speak) Wisdom is a good, and it's always good."
+    edited = EDITED.split("\n\n")[0]
+    out = f"{edited} Any questions?\n\n**Student:** Wisdom is a good, and it's always good."
+    assert editorial_fault(src, out) == "speaker not in the source"
+    quoted = src.replace("(student speak)", "(student speak - what about joy?)")
+    assert editorial_fault(quoted, out) == "speaker not in the source"
+
+
 DIALOGUE = f"**Ana:** {BODY}\n\n**Marco:** {MORE}\n\n**Ana:** Right."
 
 
@@ -353,6 +417,34 @@ def test_passages_see_what_surrounds_them(monkeypatch):
     first, second = sorted((user for _, user in calls), key=lambda u: "<before>" in u)
     assert "<before>" not in first and "back in 2014" in first.split("<after>")[1]
     assert "something sour." in second.split("<passage>")[0] and "<after>" not in second
+
+
+def _edit_first(monkeypatch, answer):
+    """BODY then MORE as two passages; `answer` edits the first of them."""
+    monkeypatch.setattr(cleanup.settings, "llm_chunk_words", 90)
+    _answers(monkeypatch, edit=lambda p: p if "Trieste" in p else answer(p))
+    return edit_chapter(_chapter("\n\n".join([BODY, MORE]))).content_md
+
+
+def test_an_answer_that_runs_on_into_the_next_passage_is_trimmed(monkeypatch):
+    first = EDITED.split("\n\n")[0]
+    echo = " ".join(MORE.split()[:40])
+    assert _edit_first(monkeypatch, lambda _: f"{first}\n\n{echo}") == f"{first}\n\n{MORE}"
+
+
+def test_an_answer_that_repeats_the_passage_before_is_trimmed(monkeypatch):
+    monkeypatch.setattr(cleanup.settings, "llm_chunk_words", 90)
+    tail = " ".join(BODY.split()[-20:])
+    _answers(monkeypatch, edit=lambda p: f"{tail}\n\n{p}" if "Trieste" in p else p)
+    assert edit_chapter(_chapter("\n\n".join([BODY, MORE]))).content_md == f"{BODY}\n\n{MORE}"
+
+
+def test_words_the_passage_says_itself_are_no_echo(monkeypatch):
+    refrain = "And that is why you never touch the grinder before noon."
+    monkeypatch.setattr(cleanup.settings, "llm_chunk_words", 90)
+    _answers(monkeypatch, edit=lambda p: p)
+    text = f"{BODY} {refrain}\n\n{refrain} {MORE}"
+    assert edit_chapter(_chapter(text)).content_md == text
 
 
 def test_a_section_of_pure_promotion_goes_with_its_title(monkeypatch):

@@ -24,7 +24,13 @@ from dataclasses import dataclass, field
 from app.core.config import settings
 from app.pipeline import cleanup
 from app.pipeline.cleanup import CompileStopped, StopCheck
-from app.pipeline.fidelity import SPEAKER_LABEL, editorial_fault, looks_promotional
+from app.pipeline.fidelity import (
+    SPEAKER_LABEL,
+    editorial_fault,
+    looks_promotional,
+    norm_words,
+    similarity,
+)
 from app.pipeline.llm import LLMError
 from app.pipeline.models import CompiledChapter
 from app.pipeline.providers import Endpoint
@@ -42,7 +48,7 @@ logger = logging.getLogger(__name__)
 
 # Part of every cache key: raise it when the prompts or the guard change enough
 # that a text edited before should be edited again.
-_VERSION = "1"
+_VERSION = "2"
 
 _HEADING = re.compile(r"^#{1,6}\s")
 
@@ -368,7 +374,7 @@ def _edit(
         if _is_nothing(out):
             return passage.only_promotion
         fault = editorial_fault(
-            passage.text, _tidy(out), cuts=passage.cuts, labels=labels,
+            passage.text, _answer(passage, out), cuts=passage.cuts, labels=labels,
             known=f"{names}\n{chapter.title}\n{chapter.author or ''}",
         )
         if fault:
@@ -390,7 +396,7 @@ def _edit(
             if settled:
                 text, settled = _lighter_polish(text, roles, endpoint, should_stop)
         else:
-            text, edited = "" if _is_nothing(out) else _tidy(out), True
+            text, edited = "" if _is_nothing(out) else _answer(passage, out), True
         if text:
             bodies.setdefault(passage.section, []).append(text)
 
@@ -472,6 +478,46 @@ def _tidy(out: str) -> str:
     lines = _WRAPPER.sub("", out).strip().split("\n")
     text = "\n".join(line for line in lines if not _HEADING.match(line))
     return re.sub(r"\n{3,}", "\n\n", text).strip()
+
+
+def _answer(passage: _Passage, out: str) -> str:
+    """The edited passage alone. A model asked to stop where the passage stops
+    sometimes runs on into <after>, or opens on <before>: left in, those
+    sentences would be printed twice."""
+    text = _tidy(out)
+    words = list(re.finditer(r"\w+", text))
+    said = [w.group().lower() for w in words]
+    source = " ".join(norm_words(passage.text))
+
+    end = _echo(said, norm_words(passage.after), source)
+    if end:
+        text = text[: words[-end].start()].rstrip().rstrip("\"“‘'(*_—–-").rstrip()
+    # The same from the other side, on the words read backwards.
+    start = _echo(
+        said[: len(said) - end][::-1],
+        norm_words(passage.before)[::-1],
+        " ".join(source.split()[::-1]),
+    )
+    if start:
+        text = text[words[start - 1].end() :].lstrip(" \n\t.,;:!?…)\"”’'*_—–-")
+    return text
+
+
+# Enough words in a row to be an echo, not a turn of phrase.
+_ECHO_WORDS = 6
+
+
+def _echo(said: list[str], context: list[str], source: str) -> int:
+    """How many of the last words `said` only repeat the opening of `context`."""
+    opening = context[:_ECHO_WORDS]
+    if len(opening) < _ECHO_WORDS or f" {' '.join(opening)} " in f" {source} ":
+        return 0
+    for at in range(max(1, len(said) - 2 * len(context)), len(said) - _ECHO_WORDS + 1):
+        tail = said[at:]
+        # It may stop short of the whole context, or have been edited on the way.
+        if tail[:_ECHO_WORDS] == opening and similarity(tail, context[: len(tail)]) >= 0.8:
+            return len(tail)
+    return 0
 
 
 def _is_nothing(out: str) -> bool:
