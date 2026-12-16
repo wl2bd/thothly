@@ -30,11 +30,21 @@ logger = logging.getLogger(__name__)
 _TIMEOUT_S = 8.0
 # OpenRouter serves TypeSafe's /v1/systemone contract for many decision models.
 TYPESAFE_BASE_URL = "https://openrouter.ai/api"
-# Below this, a result is off-topic and dropped: "loosely related" is the floor.
-# At 0.5, TypeSafe let self-help podcasts through on "how do transformers work"
-# (scored 1-2 for sharing "transform" and "work"); measured on four searches,
-# 1.0 halves them.
-_MIN_RELEVANCE = 1.0
+# Below this, a search result is dropped: nearer "loosely related", which by
+# definition doesn't answer the request, than "on topic". Measured on six live
+# searches (198 results, 2026-12-16): against the former floor of 1.0 it drops
+# five more, all rightly (parenting episodes on "productivity tips", sleep
+# stories on "roman empire economy"), and keeps the long interviews that cover
+# the subject among others (1.6-1.7).
+_MIN_RELEVANCE = 1.5
+# An item of a source the user already picked: only unchecked, so more lenient.
+_ITEM_MIN_RELEVANCE = 1.0
+# What a low-value format costs on the 0-3 scale. A penalty and not a ban: on
+# "how to sleep better" the lists of tips are the Mayo Clinic's and the NHS's,
+# and on "stoicism" nearly every video is bait.
+_FORMAT_PENALTY = {"bait": 1.0, "promo": 1.0, "listicle": 0.5}
+# Penalties never leave a provider with fewer results than this if it had them.
+_MIN_KEPT = 3
 _SNIPPET_CHARS = 240
 _LEVELS = ["intro", "intermediate", "expert"]
 
@@ -95,6 +105,10 @@ _FORMATS = {
     "news": "coverage of current events",
     "reaction": "someone commenting on other content",
     "article": "written prose on a page",
+    "bait": "clickbait or motivational filler: the title promises a transformation, a shock "
+            "or a secret instead of naming what is taught",
+    "listicle": "a list of quick tips, products or links, each with a line or two and no explanation",
+    "promo": "a company, product, course or event page selling itself",
     "other": "anything else",
 }
 _LEVEL_CRITERIA = {
@@ -219,9 +233,10 @@ def _describe(r: SearchResult) -> dict:
 
 
 def rank(results: list[SearchResult], verdict: _Verdict) -> list[SearchResult]:
-    """Keep compilable, on-topic results; order by relevance, then closeness to
-    the wanted level, then (for a "recent" request) newest first. Results the
-    model skipped keep their original order after the judged ones."""
+    """Keep compilable, on-topic results; order by relevance (less the penalty
+    for a low-value format), then closeness to the wanted level, then (for a
+    "recent" request) newest first. Results the model skipped keep their
+    original order after the judged ones."""
     judged: dict[int, _Judgement] = {}
     for j in verdict.results:
         if 0 <= j.i < len(results) and j.i not in judged:
@@ -229,18 +244,24 @@ def rank(results: list[SearchResult], verdict: _Verdict) -> list[SearchResult]:
 
     wanted = _LEVELS.index(verdict.level) if verdict.level in _LEVELS else None
 
+    def worth(j: _Judgement) -> float:
+        return max(0.0, j.relevance - _FORMAT_PENALTY.get(j.format, 0.0))
+
     def key(i: int):
         j = judged[i]
         level_gap = abs(_LEVELS.index(j.level) - wanted) if wanted is not None and j.level in _LEVELS else 0
         date = _published(results[i]) if verdict.freshness == "recent" else None
         newest = -date.timestamp() if date else 0  # undated sort after dated
-        return (-j.relevance, level_gap, newest, i)
+        return (-worth(j), level_gap, newest, i)
 
-    kept = sorted(
+    on_topic = sorted(
         (i for i, j in judged.items() if j.compilable and j.relevance >= _MIN_RELEVANCE), key=key
     )
+    # Sorted by worth, so the ones worth keeping all come first.
+    worthy = sum(worth(judged[i]) >= _MIN_RELEVANCE for i in on_topic)
+    kept = on_topic[: max(worthy, _MIN_KEPT)]
     for i in kept:
-        results[i].relevance = judged[i].relevance
+        results[i].relevance = worth(judged[i])
     skipped = [r for i, r in enumerate(results) if i not in judged]
     return [results[i] for i in kept] + skipped
 
@@ -281,7 +302,7 @@ def set_aside_reasons(verdict: _Verdict, n: int, *, has_query: bool) -> dict[int
         seen.add(j.i)
         if not j.compilable:
             reasons[j.i] = "Likely nothing to read"
-        elif has_query and j.relevance < _MIN_RELEVANCE:
+        elif has_query and j.relevance < _ITEM_MIN_RELEVANCE:
             reasons[j.i] = "Likely off-topic"
     return reasons
 
