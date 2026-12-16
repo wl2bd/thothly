@@ -347,3 +347,41 @@ def test_an_image_wrapped_in_a_link_to_itself_stays_a_bare_figure():
 def test_a_linked_image_pointing_elsewhere_keeps_its_link():
     html = '<a href="https://example.com/post"><img src="https://example.com/a.png" alt=""></a>'
     assert html_to_markdown(html) == "[![](https://example.com/a.png)](https://example.com/post)"
+
+
+def _split_video(*texts: str, mark: float) -> str:
+    """Cues ten seconds apart, with a chapter starting at `mark`."""
+    return transcript_to_markdown(Transcript(
+        video_id="v", language="en",
+        segments=[_seg(text, i * 10.0) for i, text in enumerate(texts)],
+        chapters=[
+            Chapter(title="One", start_s=0.0, end_s=mark), Chapter(title="Two", start_s=mark, end_s=99.0),
+        ],
+    ))
+
+
+OPENING = "Seneca was born in Spain. He moved to Rome as a child. He studied rhetoric there."
+
+
+def test_a_sentence_running_over_a_chapter_mark_stays_in_its_chapter():
+    md = _split_video(OPENING, "And this is a set of facts we can", "take as certain. Now his works.", mark=20)
+    one, two = md.split("## Two")
+    assert one.rstrip().endswith("a set of facts we can take as certain.")
+    assert two.strip() == "Now his works."
+
+
+def test_a_chapter_is_never_emptied_into_the_one_before():
+    # No full stop in sight: the captions don't say where the sentence ends.
+    long = "and " + "on " * 70 + "it went."
+    md = _split_video(OPENING, "And this is a set of facts we can", long, mark=20)
+    assert md.split("## Two")[1].strip() == long
+
+
+def test_a_chapter_of_one_sentence_keeps_it():
+    md = _split_video(OPENING, "And this is a set of facts we can", "take as certain.", mark=20)
+    assert md.split("## Two")[1].strip() == "take as certain."
+
+
+def test_raw_captions_have_no_sentence_to_finish():
+    md = _split_video("seneca was born in spain and " * 5, "moved to rome as a child", mark=10)
+    assert md.split("## Two")[1].strip() == "moved to rome as a child"

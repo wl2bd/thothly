@@ -156,12 +156,42 @@ def segments_to_paragraph_markdown(segments: list[TranscriptSegment]) -> str:
 
 def chapter_buckets(transcript: Transcript) -> list[tuple[Chapter, list[TranscriptSegment]]]:
     """Each video chapter with its segments: a segment belongs to the last
-    chapter that started at or before it."""
+    chapter that started at or before it, and a sentence running over a chapter
+    mark stays whole, in the chapter where it began."""
     starts = [c.start_s for c in transcript.chapters]
     buckets: list[list[TranscriptSegment]] = [[] for _ in transcript.chapters]
     for segment in transcript.segments:
         buckets[max(0, bisect_right(starts, segment.start_s) - 1)].append(segment)
+    if is_punctuated(" ".join(s.text for s in transcript.segments)):
+        for before, after in zip(buckets, buckets[1:]):
+            _finish_sentence(before, after)
     return list(zip(transcript.chapters, buckets))
+
+
+# Past this many words, the next full stop isn't the end of that sentence.
+_MAX_CARRIED_WORDS = 60
+
+
+def _finish_sentence(before: list[TranscriptSegment], after: list[TranscriptSegment]) -> None:
+    """Move the end of the sentence `before` was cut in, from `after`."""
+    said = next((s.text.strip() for s in reversed(before) if s.text.strip()), "")
+    if not said or said.endswith(_SENTENCE_TAIL):
+        return
+    words = 0
+    for at, segment in enumerate(after):
+        # A cue can end on its full stop: the space lets it match like any other.
+        end = _SENTENCE_END.search(f"{segment.text} ")
+        head = segment.text[: end.start()] if end else segment.text
+        words += len(head.split())
+        if words > _MAX_CARRIED_WORDS:
+            return
+        if end:
+            rest = segment.text[end.start() :].strip()
+            if not rest and not any(s.text.strip() for s in after[at + 1 :]):
+                return  # all this chapter has: its title must keep some text
+            before += [*after[:at], segment.model_copy(update={"text": head})]
+            after[: at + 1] = [segment.model_copy(update={"text": rest})] if rest else []
+            return
 
 
 def transcript_to_markdown(
