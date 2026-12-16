@@ -27,9 +27,9 @@ export default function AboutPage() {
           <BackLink className="mb-3" />
           <h1 className="font-display text-3xl tracking-tight">About</h1>
           <p className="text-muted-foreground leading-relaxed">
-            Thothly turns videos, podcasts and articles into one publication,
-            with its own cover, contents and sources: an EPUB for your
-            e-reader, a PDF for your e-ink tablet, a Markdown file for your AI.
+            Thothly turns videos, podcasts and articles into one clean
+            compilation: an EPUB for your e-reader, a PDF for your e-ink
+            tablet, or a Markdown file for your AI.
           </p>
         </section>
 

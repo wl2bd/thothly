@@ -607,7 +607,7 @@ function ComposeWorkspace({
                     Make anything readable
                   </h1>
                   <p className="text-muted-foreground max-w-2xl text-xl text-balance">
-                    Turn videos, podcasts and articles into one publication, typeset for your e-reader.
+                    Turn videos, podcasts and articles into one clean compilation.
                   </p>
                 </div>
               </div>
@@ -1421,7 +1421,7 @@ const USES: {
 }[] = [
   {
     eyebrow: "EPUB and PDF",
-    title: "A publication, not a reading list.",
+    title: "No ads, no feed, just reading.",
     // Only what the app really reads, most used first: YouTube, podcasts
     // (any show, through its feed), Wikipedia, blogs such as Substack.
     marks: (
