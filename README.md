@@ -153,7 +153,7 @@ if you kept the default one), the spelling of recurring names, and the paragraph
 that look like promotion. Each chapter is then edited passage by passage, in
 parallel, with those names at hand. A passage is refused, and keeps its own words,
 when a whole part of it is missing, when it runs long, or when a figure, a link, a
-speaker or the language changed. These checks catch what can be measured; they
+speaker or the language changed ("fifteen" written "15" is the same figure). These checks catch what can be measured; they
 can't judge nuance, so chapters edited this way say so under their title. Articles
 are already written and keep their wording.
 
@@ -181,7 +181,7 @@ audio URL, so re-compiling never re-pays for it. Episodes keep their diarized
 dialogue with per-speaker labels; when an LLM is configured, real speaker names
 are resolved by default (`PODCAST_SPEAKER_NAMING`), so disable it for plain
 "Speaker N" labels. Long episodes are split into chunks (default 55 min, 10 min on
-OpenRouter), which needs `ffmpeg` installed (short ones transcribe without it); a
+OpenRouter), which needs `ffmpeg` (included in the Docker image; short ones transcribe without it); a
 split episode loses its speaker labels. Leave the variables
 empty and episodes are simply skipped; many podcasts are also on YouTube, where
 native transcripts already cover them for free.
@@ -195,7 +195,7 @@ All settings have sensible defaults; see `.env.example` for the full list.
 | `DATA_DIR` | `/data` | SQLite DB + generated files (mounted from `./data` in Compose) |
 | `BACKEND_URL` | `http://backend:8000` | Frontend to backend (set by Compose; override only outside it) |
 | `MARGINALIA_API_KEY` | `public` | Marginalia key, used only when no gateway key is set; `public` works keyless, personal/commercial keys lift the rate limit / licence |
-| `TREG_TOKEN` / `MONID_API_KEY` | empty | Pay-per-call data gateways (treg first, Monid as fallback): YouTube transcripts (and search, when triage is on) through ScrapeCreators (yt-dlp is IP-blocked from data centers), web search (TinyFish, then Exa), and published podcast transcripts looked up before any speech-to-text. Answers are cached, so the same call is paid once. `MONID_API_KEY` also turns on two free services: web pages that block a plain download, or come back empty, are read again in a real browser (TinyFish; text only, no links or images), and a YouTube transcript's text is taken for free when possible |
+| `TREG_TOKEN` / `MONID_API_KEY` | empty | Pay-per-call data gateways (treg first, Monid as fallback): YouTube transcripts through ScrapeCreators (yt-dlp is IP-blocked from data centers), which with `TREG_TOKEN` also backs up YouTube search when the free yt-dlp search fails, web search (TinyFish, then Exa), and published podcast transcripts looked up before any speech-to-text. Answers are cached, so the same call is paid once. `MONID_API_KEY` also turns on two free services: web pages that block a plain download, or come back empty, are read again in a real browser (TinyFish; text only, no links or images), and a YouTube transcript's text is taken for free when possible |
 | `YOUTUBE_FREE_TRANSCRIPTS` | `true` | With `MONID_API_KEY`: ask Monid's free YouTube tools before buying a transcript, and read the video through them (without chapters) when YouTube or ScrapeCreators refuses. Slower, and capped at 50 calls an hour |
 | `LLM_BASE_URL` / `LLM_MODEL` / `LLM_API_KEY` | empty | Optional LLM endpoint (see above). On OpenRouter, the same key also turns on search triage: a decision model drops results that can't be compiled or are off topic, and most clickbait with them, then re-ranks |
 | `STT_BASE_URL` / `STT_MODEL` / `STT_API_KEY` | empty | Optional speech-to-text endpoint for podcast episodes (see above) |
@@ -205,7 +205,8 @@ All settings have sensible defaults; see `.env.example` for the full list.
 
 ### Web search
 
-YouTube and podcasts have one backend each. Web/article search picks its engine
+YouTube search is free (yt-dlp), with ScrapeCreators behind it when `TREG_TOKEN`
+is set; podcasts use Apple's index. Web/article search picks its engine
 from the keys you set; there is nothing to configure:
 
 | Keys | Engine | Commercial use | Notes |
