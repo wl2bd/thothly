@@ -27,8 +27,9 @@ export default function AboutPage() {
           <BackLink className="mb-3" />
           <h1 className="font-display text-3xl tracking-tight">About</h1>
           <p className="text-muted-foreground leading-relaxed">
-            Thothly turns videos, podcasts and articles into one clean read: an
-            EPUB for your e-reader, or a Markdown file for your AI.
+            Thothly turns videos, podcasts and articles into one publication,
+            with its own cover, contents and sources: an EPUB for your
+            e-reader, a PDF for your e-ink tablet, a Markdown file for your AI.
           </p>
         </section>
 
@@ -99,6 +100,10 @@ const faq = [
   {
     q: "What can I put in?",
     a: "Videos, podcasts, articles and blog posts. A single link, or a whole playlist, channel or blog, which opens into its videos, episodes or posts.",
+  },
+  {
+    q: "Are the words changed?",
+    a: "Articles keep theirs. With AI polish, speech can be edited into prose: the points and figures stay, the wording changes. Chapters edited this way say so under their title.",
   },
   {
     q: "Is it free?",

@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-<p align="center"><em>Make anything readable. Turn videos, podcasts and articles into one clean compilation.</em></p>
+<p align="center"><em>Make anything readable. Turn videos, podcasts and articles into one publication, typeset for your e-reader.</em></p>
 
 <p align="center"><a href="https://thothly.vercel.app"><strong>Try the demo</strong></a></p>
 
@@ -19,8 +19,8 @@
 
 Thothly is a self-hostable, open-source tool that turns content from across the
 web (YouTube videos, playlists and channels, blogs, and podcasts) into one
-polished **compilation** you can actually read: a clean EPUB for your e-reader,
-plus a plain-Markdown twin you can hand straight to an AI.
+edited, typeset **compilation** you can actually read: an EPUB for your e-reader,
+a PDF laid out for e-ink tablets, and a plain-Markdown twin for your AI.
 
 Thothly is about **reading**, not querying. It is the complement of tools like
 NotebookLM (which do RAG / Q&A over sources): Thothly curates, formats, and ships
@@ -77,9 +77,10 @@ dump.
 - **Keyboard first.** `/` to search (`Enter` searches at once), `Mod+Enter` for
   the next step, `A` to select every chapter, `D` to download, `C` to copy,
   arrows to turn chapters, `,` for AI models. Press `?` for the full list.
-- **Examples to start from.** Two ready-made compilations on the home page (a
-  book about Stoicism, and the Markdown an AI gets for "How transformers work"),
-  both downloadable.
+- **Examples to start from.** Three ready-made compilations on the home page: "On
+  Anger" (a filmed lecture edited into prose, bound with essays by Seneca and
+  Bacon), a book about Stoicism, and the Markdown an AI gets for "How transformers
+  work". Each downloads as EPUB and Markdown, "On Anger" as PDF too.
 - **Podcasts as text.** A transcript the show publishes in its own feed is used
   first, for free. Otherwise episodes are transcribed by any OpenAI-compatible
   speech-to-text endpoint or ElevenLabs, with diarized speaker labels.

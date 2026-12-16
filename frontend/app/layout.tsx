@@ -45,7 +45,7 @@ const geistMono = Geist_Mono({
 });
 
 const DESCRIPTION =
-  "Turn videos, podcasts, articles, even whole playlists into one clean read for your e-reader or your AI.";
+  "Turn videos, podcasts and articles into one publication, typeset for your e-reader, with a clean copy for your AI.";
 
 export const metadata: Metadata = {
   // Link previews need absolute URLs (the card image). Vercel sets the

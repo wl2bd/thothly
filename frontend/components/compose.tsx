@@ -69,7 +69,7 @@ import {
   type StagedSource,
 } from "@/lib/workspace-draft";
 import { Skeleton } from "skullet/react";
-import { examplePath } from "@/lib/examples";
+import { EXAMPLES, examplePath, type ExampleSlug } from "@/lib/examples";
 import { reusableJob, type FromJob } from "@/lib/job-reuse";
 import { cn, plural } from "@/lib/utils";
 import { useScrollFade } from "@/lib/use-scroll-fade";
@@ -607,7 +607,7 @@ function ComposeWorkspace({
                     Make anything readable
                   </h1>
                   <p className="text-muted-foreground max-w-2xl text-xl text-balance">
-                    Turn videos, podcasts and articles into one clean compilation.
+                    Turn videos, podcasts and articles into one publication, typeset for your e-reader.
                   </p>
                 </div>
               </div>
@@ -761,11 +761,20 @@ function ComposeWorkspace({
                         </Button>
                       ))}
                     </div>
-                    {/* A real one, made by the app, to see what you'd get. */}
+                    {/* Real ones, made by the app, to see what you'd get: what
+                        went in is the point, so each says it. */}
                     {/* Muted like the eyebrow, the same exception. */}
-                    <Link href={use.example} className="text-link text-muted-foreground hover:text-foreground justify-self-start pt-1 text-sm">
-                      See example
-                    </Link>
+                    <ul className="text-muted-foreground flex flex-col gap-1 pt-1 text-sm">
+                      {use.examples.map((slug) => (
+                        <li key={slug}>
+                          Example:{" "}
+                          <Link href={examplePath(slug)} className="text-link hover:text-foreground">
+                            {EXAMPLES[slug].title}
+                          </Link>
+                          , from {EXAMPLES[slug].from}
+                        </li>
+                      ))}
+                    </ul>
                   </section>
                 ))}
               </div>
@@ -1408,11 +1417,11 @@ const USES: {
   marks: React.ReactNode;
   marksLabel: string;
   topics: string[];
-  example: string;
+  examples: ExampleSlug[];
 }[] = [
   {
-    eyebrow: "EPUB",
-    title: "No ads, no feed, just reading.",
+    eyebrow: "EPUB and PDF",
+    title: "A publication, not a reading list.",
     // Only what the app really reads, most used first: YouTube, podcasts
     // (any show, through its feed), Wikipedia, blogs such as Substack.
     marks: (
@@ -1425,7 +1434,7 @@ const USES: {
     ),
     marksLabel: "From YouTube, podcasts, Wikipedia, Substack and more",
     topics: ["Stoicism", "The fall of Rome"],
-    example: examplePath("stoicism"),
+    examples: ["on-anger", "stoicism"],
   },
   {
     eyebrow: "Markdown",
@@ -1440,7 +1449,7 @@ const USES: {
     ),
     marksLabel: "Works with Claude, ChatGPT, Gemini, Grok and other AIs",
     topics: ["Next.js App Router", "How transformers work"],
-    example: examplePath("how-transformers-work"),
+    examples: ["how-transformers-work"],
   },
 ];
 
