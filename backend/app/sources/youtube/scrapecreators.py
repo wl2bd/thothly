@@ -7,8 +7,10 @@ the server only needs TREG_TOKEN. Active whenever that token is set; otherwise
 the app keeps the free yt-dlp path (fine from a residential IP).
 
 Two calls per video (~$0.002 each): the detail call gives the caption tracks,
-chapters and channel; the transcript call gives the text. A video with no
-caption track stops after the first call. Both answers sit in the gateway cache
+chapters and channel; the transcript call gives the text. With MONID_API_KEY
+set, that text is asked of Monid's free tools first, and bought only when they
+can't supply the chosen track. A video with no caption track stops after the
+first call. Both answers sit in the gateway cache
 and the transcript in the transcript cache, so a video is paid for once.
 """
 
@@ -16,6 +18,7 @@ from app.core import gateway
 from app.core.config import settings
 from app.core.posthog import capture_paid_call
 from app.sources.models import Chapter, Transcript, TranscriptSegment, VideoMeta
+from app.sources.youtube import sft
 from app.sources.youtube.common import YouTubeUnavailable, pick_track, track_options, watch_url
 
 _TIMEOUT_S = 60.0
@@ -38,8 +41,10 @@ def fetch_transcript(video_id: str, want: str | None = None) -> Transcript | Non
     language = pick_track(manual, auto, original, settings.preferred_languages, want) if want else default
     if language is None:
         return None
-    payload = _call("scrapecreators.x.v1-youtube-video-transcript", url=url, language=language)
-    segments = _parse_segments(payload.get("transcript") or [])
+    segments = sft.free_segments(video_id, language, manual + auto)
+    if not segments:
+        payload = _call("scrapecreators.x.v1-youtube-video-transcript", url=url, language=language)
+        segments = _parse_segments(payload.get("transcript") or [])
     if not segments:
         return None
     channel = detail.get("channel") or {}

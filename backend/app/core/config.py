@@ -47,6 +47,11 @@ class Settings(BaseSettings):
     # calls when treg is down, out of balance or rate limited (app/core/gateway.py).
     monid_api_key: str | None = None
     monid_base_url: str = "https://api.monid.ai"
+    # With a Monid key, take a YouTube transcript's text from Monid's free tools
+    # before buying it (half the price of a video), and read the video through
+    # them when the main backend refuses. Free but slower (3 to 17 s a call) and
+    # capped (50 calls an hour, 200 a day per workspace). Off → never asked.
+    youtube_free_transcripts: bool = True
 
     # Decision model: search triage (one call per search judges every result,
     # compilable? relevant? level, freshness, and re-orders the list) and the
