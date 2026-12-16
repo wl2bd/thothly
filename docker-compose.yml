@@ -30,6 +30,8 @@ services:
       - "127.0.0.1:3000:3000"
     environment:
       BACKEND_URL: http://backend:8000
+      # Only for a public demo with a limit per visitor, see .env.example.
+      DEMO_PROXY_SECRET: ${DEMO_PROXY_SECRET:-}
     depends_on:
       - backend
     restart: unless-stopped

@@ -5,7 +5,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 
 from app.core.posthog import capture
-from app.jobs import repository, service
+from app.jobs import rate_limit, repository, service
 from app.jobs.cover import render_preview
 from app.jobs.cover_image import (
     MAX_UPLOAD_BYTES,
@@ -33,7 +33,10 @@ router = APIRouter(prefix="/jobs", tags=["jobs"])
 
 
 @router.post("", status_code=status.HTTP_201_CREATED, response_model=JobResponse)
-def create_job(payload: JobCreate, background_tasks: BackgroundTasks) -> JobResponse:
+def create_job(
+    payload: JobCreate, request: Request, background_tasks: BackgroundTasks
+) -> JobResponse:
+    rate_limit.spend(request, "create")
     job = repository.create_job(payload)
     capture("job_created", {"source_count": len(payload.sources)}, job.id)
     background_tasks.add_task(run_discovery, job.id, job.sources, job.book_title)
@@ -63,7 +66,7 @@ def stop_job(job_id: str) -> JobResponse:
 
 @router.post("/{job_id}/confirm", response_model=JobResponse)
 def confirm_job(
-    job_id: str, payload: JobConfirm, background_tasks: BackgroundTasks
+    job_id: str, payload: JobConfirm, request: Request, background_tasks: BackgroundTasks
 ) -> JobResponse:
     job = repository.get_job(job_id)
     if job is None:
@@ -74,6 +77,7 @@ def confirm_job(
             detail="This compilation isn't awaiting review anymore.",
         )
 
+    rate_limit.spend(request, "compile")
     try:
         service.confirm(job_id, payload)
     except ProviderRejected as exc:

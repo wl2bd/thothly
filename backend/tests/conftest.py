@@ -15,6 +15,7 @@ def _hermetic_external_services(monkeypatch):
         "treg_token", "monid_api_key",
     ):
         monkeypatch.setattr(cfg.settings, attr, None)
+    monkeypatch.setattr(cfg.settings, "demo_rate_limit_per_hour", 0)
 
 
 @pytest.fixture(autouse=True)

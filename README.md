@@ -201,6 +201,7 @@ All settings have sensible defaults; see `.env.example` for the full list.
 | `STT_BASE_URL` / `STT_MODEL` / `STT_API_KEY` | empty | Optional speech-to-text endpoint for podcast episodes (see above) |
 | `BYOK_ALLOW_CUSTOM_BASE_URL` | `false` | Let users enter any server address for their own model, not just the listed providers. Only for an instance whose users you trust: the server calls whatever they type |
 | `PODCAST_SPEAKER_NAMING` | `true` | Resolve real speaker names via the LLM (otherwise plain "Speaker N") |
+| `DEMO_RATE_LIMIT_PER_HOUR` / `DEMO_PROXY_SECRET` | `0` / empty | For a public demo: how many compilations one visitor (by IP address) can start in an hour. `0` is no limit. The secret, the same on the frontend and the backend, lets the frontend pass on who is asking |
 | `POSTHOG_PROJECT_TOKEN` / `POSTHOG_HOST` | empty | Optional product analytics (jobs created, compiles finished or failed, downloads, paid calls), sent without person profiles. Unset sends nothing |
 
 ### Web search
@@ -319,7 +320,8 @@ thothly/
   (`yt-dlp`), but YouTube aggressively rate-limits (HTTP 429) requests from
   data-center IPs. It works fine from a residential IP; a hosted deployment needs
   a residential proxy to fetch transcripts reliably.
-- **Single-user, no auth.** Don't expose it to the public internet as-is.
+- **Single-user, no auth.** Don't expose it to the public internet as-is. A public
+  demo should at least set `DEMO_RATE_LIMIT_PER_HOUR`.
 
 ## ▸ License
 

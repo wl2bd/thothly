@@ -149,6 +149,14 @@ class Settings(BaseSettings):
     # instance whose users you trust: the server fetches whatever they type.
     byok_allow_custom_base_url: bool = False
 
+    # A public demo's cap: compilations one visitor (by IP address) can start in
+    # an hour. 0 → no limit, the right setting for a private instance.
+    demo_rate_limit_per_hour: int = 0
+    # Shared with the frontend (same variable there), which then vouches for the
+    # visitor's address. Without it, everyone coming through the frontend counts
+    # as one visitor: the frontend.
+    demo_proxy_secret: str | None = None
+
     # PostHog product analytics. Optional: unset means nothing is sent.
     posthog_project_token: str | None = None
     posthog_host: str | None = None
