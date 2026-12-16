@@ -188,12 +188,17 @@ def _substance_fault(src: str, kept: list[str], out: str, known: str) -> str | N
     return None
 
 
+_FIGURE = re.compile(r"\d(?:[\d.,  ']*\d)?")
+
+
 def _figure_fault(src: str, out: str) -> str | None:
-    """A figure the source never gives. Compared as runs of digits, so "1 500",
-    "1,500" and "1500" are one figure; a lone digit is too common to tell."""
-    said = re.sub(r"\D", "", src)
-    for figure in re.findall(r"\d[\d.,  ']*\d", _LIST_LINE.sub(r"\1", out)):
+    """A figure the source never gives. Separators don't count ("1 500", "1,500"
+    and "1500" are one figure), and a lone digit is too common to tell."""
+    said: set[str] = set()
+    for figure in _FIGURE.findall(src):
         # A run may be two figures side by side ("in 2020, 300 people").
+        said.update((re.sub(r"\D", "", figure), *re.findall(r"\d+", figure)))
+    for figure in _FIGURE.findall(_LIST_LINE.sub(r"\1", out)):
         if re.sub(r"\D", "", figure) in said:
             continue
         if any(part not in said for part in re.findall(r"\d{2,}", figure)):

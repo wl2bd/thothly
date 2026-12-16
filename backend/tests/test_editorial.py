@@ -150,6 +150,8 @@ LONG = "\n\n".join(
         (TALK, EDITED + "\n\n" + EDITED + "\n\n" + EDITED, "longer"),
         (TALK, EDITED.replace("15 percent", "45 percent"), "figure"),
         (TALK, EDITED.replace("2014", "1998"), "figure"),
+        # Made of the source's digits across two of its figures (2014, 3, 15).
+        (TALK, EDITED.replace("15 percent", "31 percent"), "figure"),
         (TALK, EDITED.removesuffix(" by almost 15 percent."), "mid-sentence"),
         (TALK, EDITED + " See [the study](https://invented.example/study).", "link"),
         (LONG, "\n\n".join(LONG.split("\n\n")[:5]), "missing"),
