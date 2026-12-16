@@ -25,7 +25,8 @@ The audience skews technical, but the deliverable is for any reader.
 ## Product Purpose
 
 Turn scattered web content into one polished, faithful **compilation** you can
-actually read: a clean EPUB for an e-reader, plus a Markdown twin for an AI.
+actually read: a clean EPUB for an e-reader, a PDF for an e-ink tablet, plus a
+Markdown twin for an AI.
 Thothly is about reading, not querying — the complement to NotebookLM (RAG/Q&A).
 Success: the result feels like a real edition (table of contents, chapters,
 attribution, Instapaper-grade typography), the user trusts nothing was silently

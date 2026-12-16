@@ -480,7 +480,7 @@
           "jobs"
         ],
         "summary": "Download Job",
-        "description": "The finished compilation, as EPUB or as plain Markdown.",
+        "description": "The finished compilation, as EPUB, as a PDF for e-ink tablets, or as plain Markdown.",
         "operationId": "download_job_jobs__job_id__download_get",
         "parameters": [
           {
@@ -499,6 +499,7 @@
             "schema": {
               "enum": [
                 "epub",
+                "pdf",
                 "md"
               ],
               "type": "string",
@@ -1225,6 +1226,17 @@
               }
             ],
             "title": "Epub Bytes"
+          },
+          "pdf_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pdf Bytes"
           },
           "cover_image": {
             "type": "boolean",

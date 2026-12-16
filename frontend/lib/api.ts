@@ -198,7 +198,7 @@ export async function removeCoverImage(jobId: string): Promise<JobResponse> {
   return res.json();
 }
 
-export function getDownloadUrl(id: string, format: "epub" | "md" = "epub"): string {
+export function getDownloadUrl(id: string, format: "epub" | "pdf" | "md" = "epub"): string {
   return `/api/jobs/${id}/download?format=${format}`;
 }
 

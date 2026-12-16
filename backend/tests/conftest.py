@@ -54,11 +54,11 @@ def fake_pandoc():
     """Pandoc writes a stand-in EPUB; the mock keeps the book it was handed."""
     from unittest.mock import patch
 
-    def render(book, path, design=None):
+    def render(book, path, pdf_path=None, design=None):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("epub")
 
-    with patch("app.jobs.runner.render_epub", side_effect=render) as mock:
+    with patch("app.jobs.runner.render_book", side_effect=render) as mock:
         yield mock
 
 

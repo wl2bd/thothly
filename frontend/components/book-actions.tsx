@@ -71,8 +71,8 @@ export function CopyMarkdownButton({
   return tip ? <Tooltip content={tip}>{button}</Tooltip> : button;
 }
 
-// The finished book's one primary action: a menu that downloads it (EPUB or
-// Markdown) or sends it to an e-reader. There is no one standard for that last
+// The finished book's one primary action: a menu that downloads it (EPUB,
+// PDF or Markdown) or sends it to an e-reader. There is no one standard for that last
 // step, so it offers
 // the paths that exist: the device's own share sheet (phones and tablets:
 // Kindle, Apple Books, Kobo, Play Books apps…), Amazon's official Send to
@@ -95,15 +95,20 @@ const noSubscribe = () => () => {};
 
 export function BookActions({
   epubUrl,
+  pdfUrl,
   mdUrl,
   title,
   epubNote,
+  pdfNote,
   mdNote,
 }: {
   epubUrl: string;
+  // Absent when this book has no PDF.
+  pdfUrl?: string;
   mdUrl: string;
   title: string;
   epubNote: string;
+  pdfNote?: string;
   mdNote: string;
 }) {
   const shareable = useSyncExternalStore(noSubscribe, canShareFiles, () => false);
@@ -125,7 +130,7 @@ export function BookActions({
   return (
     <>
       {/* A split button: the common case, the EPUB, in one click (as D does);
-          the chevron holds the Markdown and the e-reader paths. */}
+          the chevron holds the PDF, the Markdown and the e-reader paths. */}
       <div className="flex min-w-0 flex-1">
         <a
           href={epubUrl}
@@ -160,6 +165,14 @@ export function BookActions({
                   <span className="text-muted-foreground text-xs">{epubNote}</span>
                 </span>
               </DropdownMenuItem>
+              {pdfUrl && (
+                <DropdownMenuItem className="py-2" render={<a href={pdfUrl} download />}>
+                  <span className="flex flex-col">
+                    <span>PDF</span>
+                    <span className="text-muted-foreground text-xs">{pdfNote}</span>
+                  </span>
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem className="py-2" render={<a href={mdUrl} download />}>
                 <span className="flex flex-col">
                   <span>Markdown</span>

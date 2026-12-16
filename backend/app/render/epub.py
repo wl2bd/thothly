@@ -5,7 +5,9 @@ import shutil
 import subprocess
 import tempfile
 import zipfile
-from dataclasses import replace
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from app.core.config import settings
@@ -23,22 +25,46 @@ class RenderError(Exception):
     pass
 
 
+@dataclass(frozen=True)
+class Layout:
+    """What every format is made from: the text with its images downloaded
+    beside it, and the cover. The files live as long as `laid_out`'s block."""
+
+    markdown: str
+    media_dir: Path
+    cover_path: Path | None
+
+
+@contextmanager
+def laid_out(book: CompiledBook, design: CoverDesign | None = None) -> Iterator[Layout]:
+    """Fetch the book's images and draw its cover, once for all formats."""
+    # Remote images are downloaded and embedded so the book is self-contained;
+    # the media dir holds those files (and the generated cover) on disk while
+    # the formats are built.
+    media_dir = Path(tempfile.mkdtemp(prefix="thothly-media-"))
+    try:
+        yield Layout(
+            markdown=localize_images(book.to_markdown(), media_dir, settings.scrape_timeout_s),
+            media_dir=media_dir,
+            cover_path=make_cover(book, media_dir / "cover.png", design or CoverDesign()),
+        )
+    finally:
+        shutil.rmtree(media_dir, ignore_errors=True)
+
+
 def render_epub(
     book: CompiledBook, output_path: Path, design: CoverDesign | None = None
 ) -> Path:
+    with laid_out(book, design) as layout:
+        return package_epub(book, output_path, layout)
+
+
+def package_epub(book: CompiledBook, output_path: Path, layout: Layout) -> Path:
     output_path.parent.mkdir(parents=True, exist_ok=True)
-
-    # Remote images are downloaded and embedded so the EPUB is self-contained;
-    # the media dir holds those files (and the generated cover) on disk while
-    # Pandoc packages them.
-    media_dir = Path(tempfile.mkdtemp(prefix="thothly-media-"))
-    markdown = localize_images(book.to_markdown(), media_dir, settings.scrape_timeout_s)
-
-    cover_path = make_cover(book, media_dir / "cover.png", design or CoverDesign())
-    markdown_path = _write_temp(markdown, suffix=".md")
+    markdown_path = _write_temp(layout.markdown, suffix=".md")
     metadata_path = _write_temp(_metadata_yaml(book), suffix=".yaml")
     try:
-        cmd = _build_command(markdown_path, output_path, metadata_path, cover_path)
+        cmd = _build_command(markdown_path, output_path, metadata_path, layout.cover_path)
         logger.info("Running pandoc: %s", " ".join(cmd))
         result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
 
@@ -55,7 +81,6 @@ def render_epub(
     finally:
         markdown_path.unlink(missing_ok=True)
         metadata_path.unlink(missing_ok=True)
-        shutil.rmtree(media_dir, ignore_errors=True)
 
 
 def make_cover(book: CompiledBook, output_path: Path, design: CoverDesign) -> Path | None:

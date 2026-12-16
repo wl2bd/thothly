@@ -188,7 +188,7 @@ export interface paths {
         };
         /**
          * Download Job
-         * @description The finished compilation, as EPUB or as plain Markdown.
+         * @description The finished compilation, as EPUB, as a PDF for e-ink tablets, or as plain Markdown.
          */
         get: operations["download_job_jobs__job_id__download_get"];
         put?: never;
@@ -492,6 +492,8 @@ export interface components {
             title_named: boolean;
             /** Epub Bytes */
             epub_bytes?: number | null;
+            /** Pdf Bytes */
+            pdf_bytes?: number | null;
             /**
              * Cover Image
              * @default false
@@ -1080,7 +1082,7 @@ export interface operations {
     download_job_jobs__job_id__download_get: {
         parameters: {
             query?: {
-                format?: "epub" | "md";
+                format?: "epub" | "pdf" | "md";
             };
             header?: never;
             path: {

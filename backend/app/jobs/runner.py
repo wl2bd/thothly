@@ -26,8 +26,8 @@ from app.pipeline.llm import llm_endpoint
 from app.pipeline.models import CompiledBook, CompiledChapter
 from app.pipeline.providers import Endpoint
 from app.pipeline.roles import EDITORIAL, PREFACE
+from app.render.book import render_book
 from app.render.cover import CoverDesign
-from app.render.epub import render_epub
 from app.sources.youtube import YouTubeUnavailable
 
 logger = logging.getLogger(__name__)
@@ -40,7 +40,7 @@ NOTHING_BUILT = "None of the selected items could be built. Try again, or pick d
 
 
 def run_compilation(job_id: str) -> None:
-    """Background phase: turn the selected items into a single EPUB.
+    """Background phase: turn the selected items into a single book.
 
     Default is zero-LLM: native subtitles grouped into paragraphs, never
     rewritten; videos without subtitles are skipped; blogs come from the article
@@ -223,8 +223,7 @@ def _edit(
 
 
 def _render(book: CompiledBook, job_id: str, design: CoverDesign) -> None:
-    epub = output_file(job_id, "epub")
-    render_epub(book, epub, design)
+    render_book(book, output_file(job_id, "epub"), output_file(job_id, "pdf"), design)
     # The same content as plain Markdown, without Pandoc or image localization,
     # so remote image URLs stay referenceable for an AI or a text tool.
     output_file(job_id, "md").write_text(book.to_markdown(), encoding="utf-8")

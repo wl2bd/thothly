@@ -1,12 +1,17 @@
 # syntax=docker/dockerfile:1.7
 
-FROM python:3.12-slim
+# The Debian release is pinned: its Pandoc must have the Typst writer (3.1.2+).
+FROM python:3.12-slim-trixie
 
 COPY --from=ghcr.io/astral-sh/uv:0.11 /uv /uvx /usr/local/bin/
 
-# Pandoc is required at runtime to render EPUBs from Markdown.
+# Pandoc is required at runtime to render EPUBs and PDFs from Markdown. The PDF
+# compiler, Typst, is a Python dependency (uv.lock) and brings its Latin, Greek
+# and Cyrillic fonts; the two font packages add Arabic and Chinese, Japanese and
+# Korean, without which those books would print as empty boxes.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends pandoc \
+    && apt-get install -y --no-install-recommends \
+        pandoc fonts-hosny-amiri fonts-droid-fallback \
     && rm -rf /var/lib/apt/lists/*
 
 ENV UV_PROJECT_ENVIRONMENT=/app/.venv \

@@ -208,7 +208,7 @@ def preview_cover(job_id: str, payload: CoverPreview) -> Response:
 
 @router.get("/{job_id}/download")
 def download_job(job_id: str, format: OutputFormat = "epub") -> FileResponse:
-    """The finished compilation, as EPUB or as plain Markdown."""
+    """The finished compilation, as EPUB, as a PDF for e-ink tablets, or as plain Markdown."""
     job = repository.get_job(job_id)
     if job is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="That compilation doesn't exist.")

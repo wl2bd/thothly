@@ -55,10 +55,10 @@ dump.
   before the next AI call and keeps the chapters already built (with none ready
   yet, it is cancelled). A compilation that didn't finish can be tried again
   with the same sources.
-- **Two formats, one compilation.** Every job produces a clean EPUB (sources
+- **Three formats, one compilation.** Every job produces a clean EPUB (sources
   index, per-chapter attribution, YouTube chapters as sub-headings, an editorial
-  cover, Instapaper-grade typography) and a standalone Markdown twin of the same
-  content. Read the EPUB on an e-reader, or copy the Markdown straight into an AI.
+  cover, Instapaper-grade typography), a PDF typeset for e-ink tablets, and a
+  standalone Markdown twin of the same content. Read the EPUB on an e-reader, or copy the Markdown straight into an AI.
 - **Read it, send it, or hand it to an AI.** The finished book opens in a reader
   with its contents beside it. Download the EPUB in one click, get the Markdown,
   copy the Markdown to paste into a chat, or send the book to an e-reader (the
@@ -89,17 +89,17 @@ dump.
 ## ▸ How it works
 
 ```
-search / paste links → discovery → review → compile → download (EPUB + Markdown)
+search / paste links → discovery → review → compile → download (EPUB + PDF + Markdown)
 ```
 
 You stage one or more sources, from search results or pasted URLs, and start a
 job (`POST /jobs`). Discovery enumerates the items (cheap, in the background) and
 the job moves to `reviewing`. You pick the items, an optional title, and any LLM
 cleanup roles (`POST /jobs/{id}/confirm`); compilation fetches the selected
-content, renders a single EPUB with Pandoc plus its Markdown twin, and the job
+content, renders the EPUB and the PDF plus their Markdown twin, and the job
 reaches `completed` (`POST /jobs/{id}/stop` ends it early with the chapters
 built so far). Then you download it (`GET /jobs/{id}/download`, or
-`?format=md` for the Markdown). Job state lives in SQLite, with no Redis and no
+`?format=pdf` or `?format=md`). Job state lives in SQLite, with no Redis and no
 Celery.
 
 ## ▸ Prerequisites
@@ -228,8 +228,10 @@ pnpm install
 BACKEND_URL=http://127.0.0.1:8000 pnpm dev
 ```
 
-The Markdown companion is free, but the EPUB step shells out to **Pandoc**, so
-install it locally if you compile outside Docker.
+The EPUB and PDF steps shell out to **Pandoc** (3.1.2 or later for the PDF), so
+install it locally if you compile outside Docker. The PDF is typeset by
+**Typst**, which `uv sync` installs; when it can't be made, the compilation ships
+without it. Arabic, Chinese, Japanese and Korean text use the fonts of your system.
 
 The checks CI runs:
 
@@ -254,12 +256,13 @@ uv run thothly list https://example.blog/            # what the sources contain
 uv run thothly list https://example.blog/ --json     # the same, for scripts and agents
 uv run thothly compile https://example.blog/         # asks which items to keep
 uv run thothly compile URL... -s 1-3,7 -o book.epub  # picks without asking
+uv run thothly compile URL... -a -f pdf              # every item, for an e-ink tablet
 uv run thothly compile URL... -a -f md               # every item, as Markdown
 ```
 
 `--ai` adds AI polish when `LLM_BASE_URL` and `LLM_MODEL` are set. Each run uses a
 temporary database; set `DATA_DIR` to keep the transcript cache between runs.
-Pandoc is needed for both formats for now.
+Pandoc is needed for every format for now.
 
 ## ▸ Architecture
 
@@ -300,7 +303,7 @@ thothly/
     │   ├── search/             # providers (youtube, podcast, web engines), triage
     │   ├── sources/            # ingestion: youtube/, blog, wikipedia, podcast, discovery
     │   ├── pipeline/           # HTML and transcript to Markdown, AI roles, STT
-    │   ├── render/             # Pandoc + EPUB CSS + cover
+    │   ├── render/             # Pandoc + EPUB CSS, Typst page for the PDF, cover
     │   ├── jobs/               # routes, phases, runner, previews, SQLite state
     │   └── core/               # config, database, guarded fetch, gateways, analytics
     ├── scripts/                # OpenAPI export, example and audit tools

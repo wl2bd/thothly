@@ -137,6 +137,8 @@ class JobResponse(BaseModel):
     title_named: bool = False
     # The finished EPUB's size, once the job has completed.
     epub_bytes: int | None = None
+    # The PDF's size. None when it couldn't be made: the book ships without it.
+    pdf_bytes: int | None = None
     # The visitor uploaded their own cover image.
     cover_image: bool = False
     error: str | None = None

@@ -18,7 +18,7 @@ from app.core.config import settings
 from app.core.database import init_db
 from app.jobs import repository, service
 from app.jobs.models import DiscoveredItemResponse, JobConfirm, JobCreate
-from app.jobs.outputs import output_file
+from app.jobs.outputs import FORMATS, output_file
 from app.jobs.phases import run_discovery
 from app.jobs.runner import run_compilation
 from app.pipeline.llm import llm_available
@@ -144,6 +144,8 @@ def cmd_compile(args: argparse.Namespace) -> int:
         return _fail(job.error or "The compilation failed to build.")
 
     source = output_file(job_id, args.format)
+    if not source.exists():
+        return _fail(f"The {args.format.upper()} couldn't be made. Run with -v to see why, or pick another format.")
     default_name = re.sub(r'[\\/:*?"<>|]+', "-", job.book_title or "compilation")
     output = Path(args.output or f"{default_name}.{args.format}")
     shutil.copyfile(source, output)
@@ -166,7 +168,7 @@ def build_parser(prog: str) -> argparse.ArgumentParser:
     compiling = commands.add_parser("compile", help="build a compilation from the sources")
     compiling.add_argument("urls", nargs="+", metavar="URL")
     compiling.add_argument("-o", "--output", help="output file (default: the book title)")
-    compiling.add_argument("-f", "--format", choices=["epub", "md"], default="epub")
+    compiling.add_argument("-f", "--format", choices=list(FORMATS), default="epub")
     compiling.add_argument("-t", "--title", help="book title (default: from the sources)")
     picking = compiling.add_mutually_exclusive_group()
     picking.add_argument("-s", "--select", metavar="SPEC", help="items to keep, numbered as in `list`, e.g. 1-3,7")
