@@ -13,7 +13,9 @@ both names. A call with no Monid name only goes through treg.
 
 A route with `cache_ttl_s` keeps each vendor answer (200 or 404) in SQLite for
 that long, keyed by the whole request, so the same paid call is bought once per
-TTL however many code paths ask for it. Outages are never kept.
+TTL however many code paths ask for it. Outages are never kept. A vendor that
+reports its failures inside a 200 gives its route a `keep` test, so those aren't
+kept either.
 """
 
 import hashlib
@@ -21,6 +23,7 @@ import json
 import logging
 import sqlite3
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -39,7 +42,12 @@ _MONID_TERMINAL = {"COMPLETED", "FAILED", "BLOCKED", "STOPPED", "TIMED_OUT"}
 
 
 class GatewayError(RuntimeError):
-    """No gateway could serve the call (none configured, or all failed)."""
+    """No gateway could serve the call (none configured, or all failed).
+    `status` is the last HTTP status seen, None when nothing answered."""
+
+    def __init__(self, message: str, status: int | None = None):
+        super().__init__(message)
+        self.status = status
 
 
 @dataclass
@@ -58,6 +66,7 @@ class Route:
     monid_provider: str | None = None  # e.g. "exa"
     monid_endpoint: str | None = None  # e.g. "/search"
     cache_ttl_s: float | None = None  # keep answers this long; None = never cache
+    keep: Callable[[Any], bool] | None = None  # is this answer's data worth caching?
 
 
 def available(route: Route | None = None) -> bool:
@@ -82,19 +91,21 @@ def call(
         if hit is not None:
             return hit
     response = _call_uncached(route, params, body, timeout)
-    if key and response.status in _CACHEABLE:
+    if key and response.status in _CACHEABLE and (route.keep is None or route.keep(response.data)):
         _cache_put(key, response)
     return response
 
 
 def _call_uncached(route: Route, params, body, timeout: float) -> GatewayResponse:
     errors: list[str] = []
+    status: int | None = None
     if settings.treg_token and route.treg:
         try:
             response = _call_treg(route.treg, params, body, timeout)
             if response.status not in _RETRYABLE:
                 return response
-            errors.append(f"treg HTTP {response.status}")
+            status = response.status
+            errors.append(f"treg HTTP {status}")
         except httpx.HTTPError as exc:
             errors.append(f"treg unreachable: {exc}")
     if settings.monid_api_key and route.monid_provider and route.monid_endpoint:
@@ -104,10 +115,11 @@ def _call_uncached(route: Route, params, body, timeout: float) -> GatewayRespons
             response = _call_monid(route.monid_provider, route.monid_endpoint, params, body, timeout)
             if response.status not in _RETRYABLE:
                 return response
-            errors.append(f"monid HTTP {response.status}")
+            status = response.status
+            errors.append(f"monid HTTP {status}")
         except (httpx.HTTPError, ValueError) as exc:
             errors.append(f"monid failed: {exc}")
-    raise GatewayError("; ".join(errors) or "no data gateway configured (TREG_TOKEN or MONID_API_KEY)")
+    raise GatewayError("; ".join(errors) or "no data gateway configured (TREG_TOKEN or MONID_API_KEY)", status)
 
 
 def _call_treg(endpoint: str, params, body, timeout: float) -> GatewayResponse:
@@ -165,6 +177,7 @@ def _call_monid(provider: str, endpoint: str, params, body, timeout: float) -> G
 SEARCH_TTL_S = 6 * 3600.0
 DETAIL_TTL_S = 7 * 86400.0
 TRANSCRIPT_TTL_S = 30 * 86400.0
+PAGE_TTL_S = 86400.0  # a web page: long enough to cover review, then compile
 _CACHEABLE = {200, 404}  # vendor answers; anything else reached here is not one
 
 
