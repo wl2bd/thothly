@@ -59,3 +59,11 @@ test("an original whose URL holds parentheses keeps them, closing one included",
   ].join("\n");
   assert.equal(splitBook(md)[0].source, url);
 });
+
+test("a chapter edited from speech is marked, in whatever language the book says it", () => {
+  const book = (note: string) =>
+    ["# A talk", "::: {.source-attribution}", `*Source: [https://a](https://a)* | *Author: M*${note}`, ":::", "Text."].join("\n");
+  assert.equal(splitBook(book(" | *Edited from speech*"))[0].edited, true);
+  assert.equal(splitBook(book(" | *Texte édité d'après l'oral*"))[0].edited, true);
+  assert.equal(splitBook(book(""))[0].edited, undefined);
+});

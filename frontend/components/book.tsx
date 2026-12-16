@@ -116,6 +116,10 @@ export function BookReader({
               <ExternalLink className="size-3" />
             </a>
           )}
+          {/* Its words are not verbatim: said here as the files say it. */}
+          {chapter.edited && (
+            <p className="text-muted-foreground -mt-2 text-xs">Edited from speech</p>
+          )}
           <div ref={bodyRef} className="contents">
             <MarkdownPreview md={chapter.body} reading />
           </div>

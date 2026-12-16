@@ -2,8 +2,9 @@
 // writes it; app/pipeline/audit.py split_chapters reads it the same way).
 
 // `source`: the original's URL, read from the compiler's attribution block, so
-// a chapter can be checked against its page.
-export type Chapter = { title: string; body: string; source?: string };
+// a chapter can be checked against its page. `edited`: that block says its words
+// were edited from speech, so they aren't the speaker's own.
+export type Chapter = { title: string; body: string; source?: string; edited?: boolean };
 
 // A book H1 as the compiler writes it: the title, then optional Pandoc
 // attributes ("{lang=fr}" on a chapter, "{.front-matter}" on the Sources index
@@ -25,7 +26,7 @@ function parseHeading(text: string): { title: string; frontMatter: boolean } {
 // `split_chapters` reads it. The "Sources" index is navigation, not reading;
 // the source-attribution block (`:::`) is the compiler's, not the text.
 export function splitBook(md: string): Chapter[] {
-  const out: { title: string; frontMatter: boolean; body: string[]; source?: string }[] = [];
+  const out: { title: string; frontMatter: boolean; body: string[]; source?: string; edited?: boolean }[] = [];
   let fenced = false;
   // A book written on Windows comes back with CRLF; a stray "\r" defeats every
   // "$"-anchored pattern downstream.
@@ -47,6 +48,9 @@ export function splitBook(md: string): Chapter[] {
       // balanced parentheses belong to the URL, as Pandoc reads them too.
       const link = /\]\((https?:\/\/(?:[^()\s]|\([^()\s]*\))+)\)/.exec(line);
       if (link) chapter.source = link[1];
+      // "Edited from speech", in the book's language: the one part of the block
+      // with no "Label:" in front.
+      if (line.split(" | ").some((part) => /^\*[^*:]+\*$/.test(part.trim()))) chapter.edited = true;
     }
   }
   return out
@@ -55,6 +59,7 @@ export function splitBook(md: string): Chapter[] {
       title: c.title,
       body: c.body.join("\n").trim(),
       ...(c.source ? { source: c.source } : {}),
+      ...(c.edited ? { edited: true } : {}),
     }));
 }
 
