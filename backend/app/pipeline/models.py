@@ -30,6 +30,9 @@ class CompiledChapter(BaseModel):
     channel_url: str | None = None
     # The language the chapter's text is in ("fr"), None when unknown.
     language: str | None = None
+    # The text was rewritten from speech (the `editorial` role). Said under the
+    # chapter's title: a reader must know when the words aren't verbatim.
+    edited: bool = False
 
 
 class CompiledBook(BaseModel):
@@ -99,6 +102,8 @@ class CompiledBook(BaseModel):
                 meta_parts.append(f"*{labels['author']}: {escape_tags(chapter.author)}*")
             if chapter.published_at:
                 meta_parts.append(f"*{labels['date']}: {chapter.published_at.strftime('%Y-%m-%d')}*")
+            if chapter.edited:
+                meta_parts.append(f"*{labels['edited']}*")
 
             # The labels are the book's chrome: inside a chapter in another
             # language they keep the book's, so they're read in the right voice.

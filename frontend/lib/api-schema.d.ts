@@ -572,7 +572,7 @@ export interface components {
              * Id
              * @enum {string}
              */
-            id: "punctuate" | "copyedit" | "sections" | "preface";
+            id: "punctuate" | "copyedit" | "editorial" | "sections" | "preface";
             /** Label */
             label: string;
             /** Description */

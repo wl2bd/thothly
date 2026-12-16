@@ -21,10 +21,11 @@ from app.jobs.repository import (
 )
 from app.pipeline.cleanup import CompileStopped, generate_preface
 from app.pipeline.compiler import DEFAULT_BOOK_TITLE, CompilationError, compile_book
+from app.pipeline.editorial import edit_edition, is_spoken
 from app.pipeline.llm import llm_endpoint
 from app.pipeline.models import CompiledBook, CompiledChapter
 from app.pipeline.providers import Endpoint
-from app.pipeline.roles import PREFACE
+from app.pipeline.roles import EDITORIAL, PREFACE
 from app.render.cover import CoverDesign
 from app.render.epub import render_epub
 from app.sources.youtube import YouTubeUnavailable
@@ -65,6 +66,7 @@ def run_compilation(job_id: str) -> None:
         outcomes: Counter = Counter()
         rate_limited = 0
         chapters: list[CompiledChapter] = []
+        chapter_items: list[DiscoveredItemResponse] = []
 
         for position, item in enumerate(items):
             if stop_requested(job_id):
@@ -76,11 +78,16 @@ def run_compilation(job_id: str) -> None:
                     raise CompilationError(STOPPED_EMPTY)
                 break
             built = _build(job_id, item, roles, llm, stt)
-            set_item_compile_state(job_id, item.id, built.state, built.note)
+            # Speech still to be edited isn't done yet, only ready for it.
+            waiting = EDITORIAL in roles and built.chapter is not None and is_spoken(built.chapter)
+            set_item_compile_state(
+                job_id, item.id, "pending" if waiting else built.state, built.note
+            )
             outcomes[built.state] += 1
             rate_limited += built.rate_limited
             if built.chapter is not None:
                 chapters.append(built.chapter)
+                chapter_items.append(item)
         stats.update(
             chapter_count=len(chapters),
             skipped_count=outcomes["skipped"],
@@ -98,6 +105,10 @@ def run_compilation(job_id: str) -> None:
             stats["failure"] = "nothing_built"
             raise CompilationError(NOTHING_BUILT)
 
+        if EDITORIAL in roles:
+            chapters = _edit(job_id, chapters, chapter_items, roles, llm)
+            if stop_requested(job_id):
+                stats["stopped"] = True
         job = get_job(job_id)
         book = compile_book(chapters, (job.book_title if job else None) or DEFAULT_BOOK_TITLE)
         if PREFACE in roles:
@@ -181,6 +192,34 @@ def _build(
         logger.exception("Item %s failed (job %s)", item.url, job_id)
         return _Built("failed", ITEM_FAILED)
     return _Built("done", None, chapter)
+
+
+def _edit(
+    job_id: str,
+    chapters: list[CompiledChapter],
+    items: list[DiscoveredItemResponse],
+    roles: list[str],
+    llm: Endpoint | None,
+) -> list[CompiledChapter]:
+    """The chapters as an edition, once they are all in hand."""
+
+    def on_chapter(position: int, done: bool) -> None:
+        state, note = ("done", None) if done else ("compiling", "Editing the prose")
+        set_item_compile_state(job_id, items[position].id, state, note)
+
+    # An order the visitor set at review is theirs. Only the one discovery gave
+    # is open to the editor.
+    places = [(item.source_index, item.item_index) for item in items]
+    edition = edit_edition(
+        chapters, roles, llm,
+        sources=[item.source_index for item in items] if places == sorted(places) else None,
+        should_stop=lambda: stop_requested(job_id),
+        on_chapter=on_chapter,
+    )
+    # Stopped on the way: the chapters left unedited are in the book all the same.
+    for item in items:
+        set_item_compile_state(job_id, item.id, "done")
+    return edition
 
 
 def _render(book: CompiledBook, job_id: str, design: CoverDesign) -> None:

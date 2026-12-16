@@ -59,7 +59,9 @@ soul — never sterile.
 
 1. **Faithful by default.** The product never silently rewrites a source; the UI
    must make that trustworthiness visible (review-before-compile, per-item
-   preview, local-only). Practice the fidelity we promise.
+   preview, local-only). Practice the fidelity we promise. The one role that
+   rewords, editorial prose, is opt-in, applies to speech only, and is named
+   under the title of every chapter it touched.
 2. **The tool is the scribe; the compilation is the hero.** The interface serves
    the act of binding sources into one compilation and gets out of the way — but as a
    characterful scribe, not a blank form.

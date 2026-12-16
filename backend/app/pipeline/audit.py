@@ -28,35 +28,9 @@ from app.pipeline import fidelity
 # video and meaningless on a page.
 _SOUND_CUE = re.compile(r"\[(music|applause|laughter|musique|applaudissements|rires)[^\]]*\]", re.I)
 
-# A model that starts answering instead of transforming. Anchored at the start
-# of the text, where a preamble lands; the same words mid-chapter are the
-# author's own.
-_META_TEXT = re.compile(
-    r"\A\s*(here (?:is|'s)|voici|certainly|bien sûr|sure[,!]|as requested|"
-    r"the (?:corrected|edited|cleaned)|le texte (?:corrigé|édité))\b",
-    re.I,
-)
-
 # Speech that addresses a viewer or points at the medium. The single most
 # reliable tell that a chapter still reads as a video.
-_MEDIUM_TALK = re.compile(
-    r"\b(in (?:this|today'?s) video|dans (?:cette|la) vidéo|link in the description|"
-    r"lien (?:en|dans la) description|(?:don'?t forget to )?subscribe\b|"
-    r"abonnez[- ]vous|abonne[- ]toi|(?:vous |t')?abonner à (?:la |ma |cette )?chaîne|"
-    r"like (?:and|et) subscribe|smash that like|lâchez un like|"
-    r"hit the bell|cliquez sur la cloche)",
-    re.I,
-)
-
-# Sponsor reads announce themselves: the segment is almost always introduced by
-# a thank-you or a discount code. Detection only — removal is a separate,
-# LLM-assisted pass, since the boundaries are a judgement call.
-_SPONSOR_HINT = re.compile(
-    r"\b(sponsor(?:ed|s|ise|isé)?\s+(?:by|par)|this (?:video|episode) is sponsored|"
-    r"merci à .{0,40} de sponsoriser|promo ?code|code promo|use (?:my|the) code|"
-    r"avec le code|% ?off (?:your|with)|premier(?:s)? (?:mois|abonnement) offert)\b",
-    re.I,
-)
+_IN_THIS_VIDEO = re.compile(r"\b(in (?:this|today'?s) video|dans (?:cette|la) vidéo)\b", re.I)
 
 _NUMBER_RE = re.compile(r"\b\d[\d  .,]*\b")
 
@@ -124,13 +98,13 @@ def audit_chapter(title: str, source_md: str, output_md: str) -> ChapterAudit:
         flags.append(f"added {(ratio - 1) * 100:.0f}% more words")
     if lost:
         flags.append(f"{len(lost)} figure(s) dropped: {', '.join(lost[:5])}")
-    if _META_TEXT.search(output_md):
+    if fidelity.META_TEXT.search(output_md):
         flags.append("opens with model preamble")
     if _SOUND_CUE.search(output_md):
         flags.append("sound cues left in")
-    if _MEDIUM_TALK.search(output_md):
+    if _IN_THIS_VIDEO.search(output_md) or fidelity.CHANNEL_TALK.search(output_md):
         flags.append("addresses a viewer / points at the video")
-    if _SPONSOR_HINT.search(output_md):
+    if fidelity.SPONSOR_HINT.search(output_md):
         flags.append("sponsor read present")
     if len(paragraphs) > 3 and rhythm < MECHANICAL_RHYTHM:
         flags.append("paragraphs cut by length, not by meaning")

@@ -97,6 +97,20 @@ test("the estimate counts transcription and one pass per role, punctuation only 
   assert.deepEqual(estimateCost([raw], all, new Set(), null), { stt: 0, llm: 0 });
 });
 
+test("editorial prose replaces punctuation and copyedit on speech, and leaves articles alone", () => {
+  const words = 1_000_000 / 1.33;
+  const video = item({ has_transcript: true, is_punctuated: false, word_count: words });
+  const article = item({ item_type: "blog", estimated_size_chars: words * 6 });
+  const episode = item({ item_type: "podcast", has_transcript: true, estimated_duration_s: (words / 150) * 60 });
+  const roles = new Set(["punctuate", "copyedit", "editorial"]);
+  const millions = (it: DiscoveredItem) =>
+    Math.round(estimateCost([it], new Set([it.id]), roles, llm).llm) / 2; // in + out
+  assert.equal(millions(video), 1);
+  assert.equal(millions(article), 1); // the copyedit
+  assert.equal(millions(episode), 1);
+  assert.equal(estimateCost([episode], new Set([episode.id]), new Set(["copyedit"]), llm).llm, 0);
+});
+
 test("an episode's price is its exact length at the per-minute rate, and only when it needs transcribing", () => {
   const pricing = llm.pricing;
   const episode = item({ item_type: "podcast", estimated_duration_s: 90 });

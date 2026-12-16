@@ -66,8 +66,8 @@ dump.
 - **Zero-LLM by default.** Native transcripts and article text, never rewritten,
   and kept in the source's original language (titles, chapters, and body),
   never auto-translated.
-- **Optional AI polish.** Re-punctuate raw captions, copyedit, infer section
-  headings, or generate a preface. Entirely opt-in, with the server's model or
+- **Optional AI polish.** Re-punctuate raw captions, copyedit, turn speech into
+  written prose, infer section headings, or generate a preface. Entirely opt-in, with the server's model or
   your own key (see below).
 - **Your compilations, in your browser.** Past books are listed by status (To
   review, In progress, Ready, Did not finish), reopen in one click, and stay
@@ -131,6 +131,7 @@ on the items you selected, runs the roles you tick in the review screen:
 
 - **Punctuation.** Restores punctuation and paragraphs to raw transcripts.
 - **Copyedit.** Removes filler words and obvious speech-recognition mistakes.
+- **Editorial prose.** Rewrites videos and podcasts as written prose (see below).
 - **Sections.** Infers section headings for content without chapters.
 - **Preface.** Generates a short opening preface for the book.
 
@@ -139,9 +140,22 @@ One OpenAI-compatible endpoint covers every provider: point `LLM_BASE_URL`,
 OpenAI, OpenRouter, etc. See `.env.example`. Each pass is **verified**: the output
 is compared to the source and any drift (paraphrase, truncation, hallucination)
 is rejected in favour of the original text, so the LLM can never silently rewrite
-your book. Results are cached per (content, role-set, model), so re-compiling is
+your book. Editorial prose is the one role that rewords, and only when you tick it. Results are cached per (content, role-set, model), so re-compiling is
 free, and any failure falls back to the zero-LLM path, so it never breaks a
 compile. Leave the variables empty to keep Thothly fully free.
+
+**Editorial prose** turns a transcript into something you would read in a
+magazine: greetings, sponsor reads and verbal tics go, spoken syntax becomes
+sentences and paragraphs, and the author's voice, examples, figures and language
+stay. It works in two stages. One call reads an abridged view of the whole
+compilation and answers with references only: an order for the sources (used only
+if you kept the default one), the spelling of recurring names, and the paragraphs
+that look like promotion. Each chapter is then edited passage by passage, in
+parallel, with those names at hand. A passage is refused, and keeps its own words,
+when a whole part of it is missing, when it runs long, or when a figure, a link, a
+speaker or the language changed. These checks catch what can be measured; they
+can't judge nuance, so chapters edited this way say so under their title. Articles
+are already written and keep their wording.
 
 Visitors can also bring their own model: **AI models** (the `,` key) takes one key
 per provider and a provider and model per task (cleanup, podcast transcription).
