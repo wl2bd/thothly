@@ -8,10 +8,12 @@ COPY --from=ghcr.io/astral-sh/uv:0.11 /uv /uvx /usr/local/bin/
 # Pandoc is required at runtime to render EPUBs and PDFs from Markdown. The PDF
 # compiler, Typst, is a Python dependency (uv.lock) and brings its Latin, Greek
 # and Cyrillic fonts; the two font packages add Arabic and Chinese, Japanese and
-# Korean, without which those books would print as empty boxes.
+# Korean, without which those books would print as empty boxes. ffmpeg cuts long
+# podcast episodes into what a transcription endpoint accepts (10 minutes on
+# OpenRouter).
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        pandoc fonts-hosny-amiri fonts-droid-fallback \
+        pandoc ffmpeg fonts-hosny-amiri fonts-droid-fallback \
     && rm -rf /var/lib/apt/lists/*
 
 ENV UV_PROJECT_ENVIRONMENT=/app/.venv \
