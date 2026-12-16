@@ -12,11 +12,13 @@ from trafilatura.htmlprocessing import build_html_output
 from trafilatura.utils import normalize_unicode
 from bs4 import BeautifulSoup
 
+from app.core import gateway
 from app.core.config import settings
 from app.core.net import BlockedURLError, assert_public_url, fetch_public_text
 from app.pipeline.footnotes import attach_footnotes, lift_footnotes
 from app.pipeline.i18n import normalize_language
 from app.sources.models import Article
+from app.sources.page_quality import is_bot_wall_page, junk_reason
 from app.sources.wikipedia import WikipediaUnavailable, is_wikipedia_article, scrape_wikipedia
 
 logger = logging.getLogger(__name__)
@@ -38,7 +40,7 @@ class FeedUnavailable(Exception):
 
 
 class ScrapeUnavailable(Exception):
-    pass
+    """The page didn't load, or holds nothing that reads as an article."""
 
 
 class Paywalled(Exception):
@@ -89,6 +91,10 @@ def scrape_article(url: str, downloaded: str | None = None) -> Article:
     Used for blogs without an RSS feed, or to recover the full text of an
     article whose feed only provided a truncated summary. `downloaded` is the
     page when the caller already has it.
+
+    A page that won't load, or whose text turns out to be junk (a bot wall, an
+    empty app shell, a company homepage), is read a second time through a
+    rendering service when one is configured. A paywalled page never is.
     """
     if is_wikipedia_article(url):
         try:
@@ -97,8 +103,18 @@ def scrape_article(url: str, downloaded: str | None = None) -> Article:
             logger.warning("Wikipedia API failed for %s, scraping the page instead: %s", url, exc)
 
     downloaded = downloaded or fetch_page(url, settings.scrape_timeout_s)
-    if not downloaded:
-        raise ScrapeUnavailable(f"Failed to download page: {url}")
+    try:
+        if not downloaded:
+            raise ScrapeUnavailable(f"Failed to download page: {url}")
+        return _read_page(url, downloaded)
+    except ScrapeUnavailable as direct:
+        if not gateway.available(TINYFISH_FETCH):
+            raise
+        logger.info("%s; trying a rendered read", direct)
+        return scrape_rendered(url)
+
+
+def _read_page(url: str, downloaded: str) -> Article:
     if _is_paywalled(downloaded):
         raise Paywalled(url)
 
@@ -126,14 +142,115 @@ def scrape_article(url: str, downloaded: str | None = None) -> Article:
     )
 
     title, author, published_at = _extract_metadata(downloaded, url)
+    title = _checked_title(title, page)
+    _reject_junk(content_html, url, title, _declared_url(page, url))
     return Article(
         url=url,
-        title=_checked_title(title, page),
+        title=title,
         published_at=published_at,
         author=author,
         site_name=_og_site_name(page),
         content_html=content_html,
         language=_html_language(downloaded),
+    )
+
+
+def _reject_junk(content_html: str, url: str, title: str | None, landed_url: str | None) -> None:
+    reason = junk_reason(content_html, url=url, title=title, landed_url=landed_url)
+    if reason:
+        raise ScrapeUnavailable(f"Not an article ({reason}): {url}")
+
+
+def _declared_url(html: str, url: str) -> str | None:
+    """Where the page says it lives (canonical link, else og:url): the only
+    trace of a redirect once the page is downloaded."""
+    soup = BeautifulSoup(html[:200_000], "html.parser")
+    link = soup.select_one('link[rel~="canonical"][href]')
+    meta = soup.find("meta", attrs={"property": "og:url"})
+    declared = (link["href"] if link else "") or (meta.get("content") if meta else "")
+    return urljoin(url, declared.strip()) if declared and declared.strip() else None
+
+
+# --- Rendered read (TinyFish through Monid) ------------------------------------
+# A real browser on someone else's network: it runs the page's scripts and isn't
+# on a datacenter address, so it reads many pages a plain download can't. Free
+# (150 URLs a minute, 1000 a day). It does not get past every wall: medium.com
+# itself answers "bot_blocked" where Medium's custom domains come through.
+# The text comes back without its links or pictures, in Markdown as in HTML, so
+# it is only ever the second choice.
+def _has_page(data) -> bool:
+    """TinyFish answers 200 and lists what it couldn't read under `errors`: a
+    timeout must not be remembered as the page."""
+    return isinstance(data, dict) and any(
+        isinstance(r, dict) and (r.get("text") or "").strip() for r in data.get("results") or []
+    )
+
+
+TINYFISH_FETCH = gateway.Route(
+    monid_provider="tinyfish", monid_endpoint="/free/fetch",
+    cache_ttl_s=gateway.PAGE_TTL_S, keep=_has_page,
+)
+_RENDER_TIMEOUT_S = 45.0  # 8 s typical, 26 s on slow pages
+# What a paid post or a journal's abstract page still says once rendered to
+# text: anywhere on a short page, at the start or the end of a long one.
+_PAID_TEXT = re.compile(
+    r"member-only story|(this post|this article|the rest of this post) is for (paid|paying) subscribers|"
+    r"(subscribe|upgrade) to (continue|keep) reading|subscribe to read the (full|rest)|"
+    r"do not (currently )?have access to this (article|content|chapter)|"
+    r"content is only available as a pdf",
+    re.IGNORECASE,
+)
+_PAID_TEXT_EDGE_CHARS = 600
+_SHORT_PAGE_CHARS = 4000
+# Breadcrumbs, a kicker, a byline: what a rendered page keeps above its title.
+_ABOVE_TITLE_MAX_CHARS = 300
+
+
+def scrape_rendered(url: str) -> Article:
+    """One article read through TinyFish, held to the same checks as a page we
+    downloaded: it gets served bot walls too. Raises ScrapeUnavailable."""
+    try:
+        assert_public_url(url)  # never hand an internal address to a third party
+    except BlockedURLError as exc:
+        raise ScrapeUnavailable(str(exc)) from exc
+    try:
+        response = gateway.call(
+            TINYFISH_FETCH, body={"urls": [url], "format": "html"}, timeout=_RENDER_TIMEOUT_S
+        )
+    except gateway.GatewayError as exc:
+        raise ScrapeUnavailable(f"Rendered read failed for {url}: {exc}") from exc
+    if response.status != 200 or not _has_page(response.data):
+        errors = response.data.get("errors") if isinstance(response.data, dict) else None
+        code = errors[0].get("error") if errors else f"HTTP {response.status}"
+        raise ScrapeUnavailable(f"Rendered read failed for {url}: {code}")
+
+    page = response.data["results"][0]
+    soup = BeautifulSoup(page["text"], "html.parser")
+    text = soup.get_text(" ", strip=True)
+    edges = f"{text[:_PAID_TEXT_EDGE_CHARS]}\n{text[-_PAID_TEXT_EDGE_CHARS:]}"
+    if _PAID_TEXT.search(text if len(text) < _SHORT_PAGE_CHARS else edges):
+        raise Paywalled(url)
+    landed_url = page.get("final_url") or url
+    page_title = (page.get("title") or "").strip()
+    # The page's <title> often carries the site's name; its own heading doesn't.
+    heading = soup.h1.get_text(" ", strip=True) if soup.h1 else ""
+    if heading and (_fold(heading) in _fold(page_title) or not page_title):
+        title = heading
+        above = soup.h1.find_all_previous(string=True)
+        if sum(len(s.strip()) for s in above) <= _ABOVE_TITLE_MAX_CHARS:
+            for string in above:
+                string.extract()
+    else:
+        title = page_title
+    content_html = _clean_extracted_html((soup.body or soup).decode_contents(), landed_url)
+    _reject_junk(content_html, url, page_title, landed_url)
+    return Article(
+        url=url,
+        title=title,
+        published_at=_parse_date((page.get("published_date") or "")[:10]),
+        author=(page.get("author") or "").strip() or None,
+        content_html=content_html,
+        language=normalize_language(page.get("language")),
     )
 
 
@@ -378,7 +495,8 @@ def fetch_page(url: str, timeout: float) -> str | None:
     trafilatura.fetch_url (no timeout of its own, so we bound it with a worker
     thread) is tried first; some hosts reject its downloader and return nothing
     even though the page is perfectly reachable, so we then retry with a
-    browser-like User-Agent before giving up.
+    browser-like User-Agent before giving up. A bot wall counts as nothing: its
+    title and text must never pass for the page's.
     """
     try:
         assert_public_url(url)  # SSRF guard: never fetch an internal address
@@ -399,11 +517,15 @@ def fetch_page(url: str, timeout: float) -> str | None:
     finally:
         pool.shutdown(wait=False, cancel_futures=True)
 
-    if downloaded:
+    if downloaded and not is_bot_wall_page(downloaded):
         return downloaded
 
     logger.info("trafilatura fetched nothing for %s; retrying with browser UA", url)
-    return _browser_fetch(url, timeout)
+    downloaded = _browser_fetch(url, timeout)
+    if downloaded and is_bot_wall_page(downloaded):
+        logger.info("%s answered with a bot wall", url)
+        return None
+    return downloaded
 
 
 def _browser_fetch(url: str, timeout: float) -> str | None:

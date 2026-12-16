@@ -10,7 +10,7 @@ from app.core.config import settings
 from app.search.web import is_locale_segment
 from app.pipeline.html_md import html_to_markdown
 from app.sources.blog import (
-    FeedUnavailable, Paywalled, ScrapeUnavailable, fetch_page, list_feed, scrape_article,
+    FeedUnavailable, Paywalled, ScrapeUnavailable, fetch_page, list_feed, scrape_article, scrape_rendered,
 )
 from app.sources.models import Article, DiscoveredItem, SourceSpec, Transcript
 from app.sources.wikipedia import article_title, is_wikipedia_article
@@ -345,13 +345,13 @@ def _single_article(
     """
     html = html or fetch_page(url, settings.scrape_timeout_s)
     article, paywalled = None, False
-    if html:
-        try:
-            article = scrape_article(url, html)
-        except Paywalled:
-            paywalled = True
-        except ScrapeUnavailable:
-            pass
+    try:
+        # A page that just refused to load isn't downloaded again.
+        article = scrape_article(url, html) if html else scrape_rendered(url)
+    except Paywalled:
+        paywalled = True
+    except ScrapeUnavailable as exc:
+        logger.info("Nothing readable at %s: %s", url, exc)
     readable = article is not None and html_to_markdown(article.content_html).strip() != ""
     title = (
         (article.title if article else None)
