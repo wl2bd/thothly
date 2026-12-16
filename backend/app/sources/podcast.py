@@ -94,6 +94,8 @@ def _transcribe_episode(audio_url: str, stt: Endpoint | None) -> Transcript | No
             return None
         chunks = _split(audio_path, *request_limits(stt))
         results = _transcribe_chunks(chunks, stt)
+        # Reads the chunks' lengths, so before they are deleted.
+        segments = _assemble_segments(chunks, results)
     except TranscribeError as exc:
         # One chunk failing leaves a gap, so we drop the whole episode rather
         # than emit a silently-incomplete chapter (the spent calls are wasted,
@@ -106,7 +108,6 @@ def _transcribe_episode(audio_url: str, stt: Endpoint | None) -> Transcript | No
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
 
-    segments = _assemble_segments(chunks, results)
     if not segments:
         return None
     return Transcript(video_id=audio_url, language="", segments=segments)
@@ -244,11 +245,29 @@ def _probe_duration(path: Path) -> float | None:
 
 
 def _transcribe_chunks(chunks: list[Path], stt: Endpoint | None) -> list[STTResult]:
-    """Transcribe chunks in parallel, preserving order. A single chunk's failure
-    propagates (TranscribeError) so the caller drops the whole episode."""
+    """Transcribe chunks in parallel, preserving order.
+
+    A chunk refused while others went through is tried again on its own: an
+    OpenRouter account with a few dollars left takes one request at a time and
+    answers 402 to the rest. A chunk that still fails propagates
+    (TranscribeError), so the caller drops the whole episode."""
+
+    def attempt(chunk: Path) -> STTResult | TranscribeError:
+        try:
+            return transcribe_file(chunk, endpoint=stt)
+        except TranscribeError as exc:
+            return exc
+
     workers = max(1, settings.stt_max_concurrency)
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        return list(pool.map(lambda c: transcribe_file(c, endpoint=stt), chunks))
+        outcomes = list(pool.map(attempt, chunks))
+    failures = [o for o in outcomes if isinstance(o, TranscribeError)]
+    if len(failures) == len(chunks):
+        raise failures[0]
+    return [
+        transcribe_file(chunk, endpoint=stt) if isinstance(outcome, TranscribeError) else outcome
+        for chunk, outcome in zip(chunks, outcomes)
+    ]
 
 
 def _suffix_from_url(audio_url: str) -> str:
