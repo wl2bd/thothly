@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-<p align="center"><em>Make anything readable. Turn videos, podcasts and articles into one publication, typeset for your e-reader.</em></p>
+<p align="center"><em>Make anything readable. Turn videos, podcasts and articles into one clean compilation.</em></p>
 
 <p align="center"><a href="https://thothly.vercel.app"><strong>Try the demo</strong></a></p>
 
